@@ -292,9 +292,9 @@ public final class AgriBrainTests {
         require(machine.screenAutomation().groups().stream().map(g -> g.id()).collect(java.util.stream.Collectors.toSet())
             .equals(java.util.Set.of("energy", "water", "hoe", "seeds", "output", "fertilizer")),
             "All inputs and outputs are configurable without exposing the manual upgrade slots");
-        require(machine.fluids.getTanks() == 1 && machine.fluids.getTankCapacity(0) == 4000
+        require(machine.fluids.getTanks() == 1 && machine.fluids.getTankCapacity(0) == 10_000
             && machine.fluids.fill(new FluidStack(Fluids.LAVA, 1000), FluidAction.EXECUTE) == 0,
-            "The four-bucket tank rejects lava");
+            "The ten-bucket tank rejects lava");
         var upgrades = machine.screenInventory("upgrades");
         require(upgrades.getSlots() == 9, "Manual upgrade storage remains bound without an automation group");
         upgrades.setStackInSlot(4, new ItemStack(Items.IRON_INGOT));

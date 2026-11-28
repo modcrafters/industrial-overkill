@@ -2,6 +2,7 @@ package net.modcrafters.minecraft.industrialoverkill.arborist;
 
 import java.util.ArrayList;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -88,6 +89,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private Deque<BlockPos> route;
     private final Map<Target, Long> retryAfter = new HashMap<>();
     private final HashSet<BlockPos> failedCuts = new HashSet<>();
+    private final HashSet<BlockPos> blockedApproaches = new HashSet<>();
+    private BlockPos cutApproach;
     private final Deque<Target> collection = new ArrayDeque<>();
     private BlockPos visitRoot;
     private long lastTick = Long.MIN_VALUE;
@@ -111,10 +114,12 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private void choices(String name, ProcessorState.Key<Integer> key, int count) {
         for (int i = 0; i < count; i++) {
             int value = i;
-            actions.put(FarmSupplies.id("arborist_" + name + "_" + i), new ProcessorAction((s, c) -> true, (s, c) -> {
-                s.set(key, value);
-                return ProcessorAction.Result.success();
-            }));
+            actions.put(FarmSupplies.id("arborist_" + name + "_" + i), new ProcessorAction(
+                (s, c) -> key == cutting || s.get(cutting) == 0,
+                (s, c) -> {
+                    s.set(key, value);
+                    return ProcessorAction.Result.success();
+                }));
         }
     }
 
@@ -131,6 +136,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     public Direction heading() { return Direction.from3DDataValue(variables.get(heading)); }
     public long peck() { return variables.get(peck); }
     public long departure() { return variables.get(departure); }
+    boolean collectionEnabled() { return variables.get(cutting) == 0; }
 
     public BlockPos scannedBlock() {
         int index = variables.get(scanCell);
@@ -151,7 +157,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     @Override
     public boolean acceptsItem(ProcessorMachine host, String member, ItemStack stack) {
         return switch (member) {
-            case "axe/0", "leaf_shears/0" -> variables.get(cutting) != 0;
+            case "axe/0" -> variables.get(cutting) != 0;
             case "containers/0" -> HarvestContainers.containerHandler(stack) != null;
             case "fruit_shears/0" -> true;
             case "bottles/0" -> stack.is(Items.GLASS_BOTTLE);
@@ -263,13 +269,25 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         boolean newRoute = route == null;
         if (newRoute) {
             if (search == null) {
-                var flightBounds = bounds.minmax(new AABB(dock)).minmax(new AABB(at)).minmax(new AABB(target.pos)).inflate(2);
-                search = new BirdRoute(at, target.pos, target.job != Job.RETURN, flightBounds);
+                var goal = target.pos;
+                if (target.job == Job.CUT) {
+                    cutApproach = chooseCutApproach(level, at, goal);
+                    if (cutApproach == null) {
+                        defer(level);
+                        return ProcessState.RUNNING;
+                    }
+                    goal = cutApproach;
+                }
+                var flightBounds = bounds.minmax(new AABB(dock)).minmax(new AABB(at)).minmax(new AABB(goal)).inflate(2);
+                search = new BirdRoute(at, goal, target.job != Job.RETURN, flightBounds);
             }
             route = search.flight((a, b) -> open(level, a, b), 96);
             if (route == null) {
                 if (search.finished()) {
-                    if (target.job == Job.RETURN && open(level, dock, dock)) {
+                    if (target.job == Job.CUT) {
+                        blockedApproaches.add(cutApproach);
+                        search = null;
+                    } else if (target.job == Job.RETURN && open(level, dock, dock)) {
                         // The canopy can also seal all exits around a still-empty flight cell.
                         state.set(bird, BlockPos.ZERO);
                         state.set(next, BlockPos.ZERO);
@@ -305,10 +323,11 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             }
             return ProcessState.RUNNING;
         }
-        if (target.job != Job.RETURN && at.distManhattan(target.pos) == 1 && level.hasChunkAt(target.pos)) {
+        var workPoint = target.job == Job.CUT ? cutApproach : target.pos;
+        if (target.job != Job.RETURN && at.distManhattan(workPoint) == 1 && level.hasChunkAt(workPoint)) {
             if (!pecking) {
                 pecking = true;
-                look(at, target.pos);
+                look(at, workPoint);
                 state.set(peck, time);
                 syncFlight(host);
                 return ProcessState.RUNNING;
@@ -461,6 +480,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         variables.set(species, kind.id());
         variables.set(tree, blocks);
         failedCuts.clear();
+        blockedApproaches.clear();
         return true;
     }
 
@@ -504,11 +524,33 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         return new Target(Job.CUT, stump);
     }
 
+    private BlockPos chooseCutApproach(ServerLevel level, BlockPos at, BlockPos stump) {
+        if (!blockedApproaches.contains(stump) && hasOpenFace(level, stump)) return stump;
+        var kind = TreeProducts.forSapling(variables.get(species));
+        if (kind == null) return null;
+        return variables.get(tree).stream()
+            .filter(p -> p.getY() == stump.getY() && !blockedApproaches.contains(p) && !failedCuts.contains(p)
+                && level.hasChunkAt(p) && kind.canopy(level.getBlockState(p)) && hasOpenFace(level, p))
+            .min(Comparator.comparingDouble(at::distSqr)).orElse(null);
+    }
+
+    private static boolean hasOpenFace(ServerLevel level, BlockPos block) {
+        for (var direction : Direction.values()) {
+            var face = block.relative(direction);
+            if (level.hasChunkAt(face) && level.isEmptyBlock(face)) return true;
+        }
+        return false;
+    }
+
     private boolean cutFromTrunk(ServerLevel level, ProcessorMachine host, AABB bounds) {
         if (!target.equals(cutTarget(level, bounds))) return false;
         var kind = TreeProducts.forSapling(variables.get(species));
         var stump = target.pos;
         var pending = new ArrayList<>(variables.get(tree));
+        if (!cutApproach.equals(stump)) {
+            if (!kind.canopy(level.getBlockState(cutApproach)) || !pending.remove(cutApproach)) return true;
+            pending.addFirst(cutApproach);
+        }
         int seeds = 1;
         if (variables.get(cutting) == 1 && kind.timber().wideTrunk())
             seeds = (int)pending.stream().filter(p -> kind.plantingSite(level, p, stump)).limit(4).count();
@@ -526,6 +568,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             attempts++;
             if (ArboristHarvest.cut(level, host, pos, stump, block, kind, variables.get(cutting) == 1, seeds)) {
                 it.remove();
+                blockedApproaches.clear();
             } else {
                 failedCuts.add(pos);
             }

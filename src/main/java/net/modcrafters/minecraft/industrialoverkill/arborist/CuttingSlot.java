@@ -10,7 +10,7 @@ import zone.moddev.mc.lib.gui.model.Common;
 
 public final class CuttingSlot extends HintedSlot {
     private CuttingSlot(Common common, int index) {
-        super(common, index, index == 0 ? Items.IRON_AXE : Items.SHEARS);
+        super(common, index, Items.IRON_AXE);
     }
 
     public static void register() {

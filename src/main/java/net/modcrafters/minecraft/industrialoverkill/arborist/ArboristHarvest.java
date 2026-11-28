@@ -102,7 +102,8 @@ final class ArboristHarvest {
         OrchardTree tree, boolean replant, int seeds) {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
-        var tools = inventory.items("cutting_tools");
+        boolean leaves = tree.canopy(state);
+        var tools = inventory.items(leaves ? "collecting_tools" : "cutting_tools");
         ItemGroup seedSource = null;
         int seedSlot = -1;
         int available = 0;
@@ -117,7 +118,7 @@ final class ArboristHarvest {
             }
         }
         int slot = 0;
-        if (tree.canopy(state)) {
+        if (leaves) {
             // Natural leaf loot first, so shears cannot consume the whole crown before a sapling drops.
             slot = tools.free(1) > 0 && (!replant || available >= seeds) ? 1 : -1;
         }

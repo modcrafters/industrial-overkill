@@ -617,7 +617,7 @@ public final class RockStewTests {
     public static void twoTanksAndConcurrentMaterialPath(GameTestHelper h) {
         var m = place(h); var p = panePath(m);
         m.fluids.fill(new FluidStack(Fluids.LAVA, 2400), FluidAction.EXECUTE);
-        require(m.fluids.getTanks() == 2 && m.fluids.getTankCapacity(0) == 4000, "Exactly two four-bucket tanks");
+        require(m.fluids.getTanks() == 2 && m.fluids.getTankCapacity(0) == 10_000 && m.fluids.getTankCapacity(1) == 10_000, "Exactly two ten-bucket tanks");
         boolean concurrent = false;
         for (int i = 0; i < 4000; i++) {
             m.serverTick();

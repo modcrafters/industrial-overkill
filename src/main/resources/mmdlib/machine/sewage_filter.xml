@@ -14,11 +14,11 @@
   <feature id="upgrades" gearbox="false"/>
   <recipe-type id="industrial_overkill:sewage_filter" declare="true" name="Sewage Filtering"/>
   <parts>
-    <tank id="raw_input" name="Input" capacity="4000" role="input" tooltip="waste.filter.input"/>
+    <tank id="raw_input" name="Input" capacity="10000" role="input" tooltip="waste.filter.input"/>
     <processor id="filter" recipe-type="industrial_overkill:sewage_filter"
                bindings="input=raw_input liquid=filtered_output solids=solids" filter-inputs="input"/>
     <inventory id="solids" name="Solid Output" count="9" role="output"/>
-    <tank id="filtered_output" name="Liquid Output" capacity="4000" role="output" tooltip="waste.filter.output"/>
+    <tank id="filtered_output" name="Liquid Output" capacity="10000" role="output" tooltip="waste.filter.output"/>
     <energy/>
   </parts>
 </machine>

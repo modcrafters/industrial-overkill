@@ -45,8 +45,9 @@ For example, a mod providing maple could add this entry.
 
 Include the blocks a tree actually grows. A rooted trunk inside the work area
 qualifies the tree. The rig follows its connected branches and crown across
-the boundary and uses the blocks' own loot tables. After each cut or fruit
-harvest it collects loose items in the surrounding 3×3×3 cube, including
+the boundary and uses the blocks' own loot tables. If foliage encloses the stump,
+the woodpecker pecks through the nearest reachable leaves at stump height.
+After each cut or fruit harvest it collects loose items in the surrounding 3×3×3 cube, including
 cocoa beans knocked off a jungle log. Excess items stay on the ground. Replanting uses
 matching saplings from the three-slot input/output column first, then from
 the six general output slots. Players and automation can stock the column,
@@ -252,7 +253,7 @@ the scan countdown and particles stop until power returns; pause consumes nothin
 Consumption is reported through the shared energy statistics.
 
 Tilling uses the normal hoe interaction and respects NeoForge tool/placement
-cancellation. Fill the **4,000 mB water tank** with a water bucket at the gauge
+cancellation. Fill the **10,000 mB water tank** with a water bucket at the gauge
 or pipe water into a configured input face. The drone restores each visited
 farmland block to moisture level 7, including soil it tills on the same visit.
 For starting levels 0 through 7, the cost is **100, 86, 71, 57, 43, 29, 14,
@@ -396,7 +397,7 @@ Resources-category trim and a cobblestone display. Craft it with
 `ICI / BFB / IRI`: four iron ingots, cobblestone, two empty buckets, a furnace,
 and redstone. It is also in the Industrial Overkill creative tab.
 
-Supply FE, water and lava. The two tanks each hold **4,000 mB** and accept buckets
+Supply FE, water and lava. The two tanks each hold **10,000 mB** and accept buckets
 through their vertical gauges on the left or fluids through configured input faces. Every
 source requires **at least 1,000 mB of each fluid before starting**. Source consumption
 comes out of that amount: if either tank falls below 1,000 mB, generation waits for refill.
@@ -630,7 +631,7 @@ data map `industrial_overkill:calories`. The bundled potato entry is in
 `industrial_overkill:generator_denied` item tag takes precedence over values
 in the data map.
 
-The Catalyst input and Byproduct output each hold 4,000 mB and have independent
+The Catalyst input and Byproduct output each hold 10,000 mB and have independent
 side settings. An empty input tank gives a dry burn. Each dose of catalyst
 applies to one fuel item, whether food or furnace fuel.
 
@@ -673,7 +674,7 @@ return water and a separate 25% chance to produce a clay ball.
 }
 ```
 
-Fluid amounts are 1–4,000 mB. Both outputs are optional and default to a 100%
+Fluid amounts are 1–10,000 mB. Both outputs are optional and default to a 100%
 chance when supplied. Chances range from 0 to 1. The extra item is independent
 of the usual returned container, log charcoal, and ash.
 

@@ -35,6 +35,7 @@ import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
+import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 
@@ -136,6 +137,26 @@ public final class ArboristTests {
         h.succeed();
     }
 
+    @GameTest(template = "gym_empty")
+    public static void movesOldLeafShearsWhenOutputSpaceOpens(GameTestHelper h) {
+        var rig = place(h);
+        var regs = h.getLevel().registryAccess();
+        var old = new ItemStack(Items.SHEARS);
+        old.setDamageValue(9);
+        rig.items.restoreStack(rig.items.index("cutting_tools", 1), old);
+        rig.items.inventory("collecting_tools").setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var output = rig.items.inventory("output");
+        for (int i = 0; i < output.getSlots(); i++) output.setStackInSlot(i, new ItemStack(Items.STONE, 64));
+        rig.loadWithComponents(rig.saveWithoutMetadata(regs), regs);
+        rig.serverTick();
+        require(rig.items.inventory("cutting_tools").getStackInSlot(1).getDamageValue() == 9, "Retain spare shears while full");
+        output.setStackInSlot(0, ItemStack.EMPTY);
+        rig.serverTick();
+        require(output.getStackInSlot(0).getDamageValue() == 9 && rig.items.inventory("cutting_tools").getStackInSlot(1).isEmpty()
+            && rig.items.inventory("collecting_tools").getStackInSlot(1).is(Items.SHEARS), "Recover both pairs without power");
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 400)
     public static void cutsOverhangingJungleAndCollectsDetachedCocoa(GameTestHelper h) {
         var rig = place(h);
@@ -154,7 +175,8 @@ public final class ArboristTests {
         mode(h, rig, "cutting_2");
         var tools = rig.items.inventory("cutting_tools");
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
-        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var shared = rig.items.inventory("collecting_tools");
+        shared.setStackInSlot(1, new ItemStack(Items.SHEARS));
         rig.energy.setStored(500);
         var output = rig.items.inventory("output");
         output.setStackInSlot(0, new ItemStack(Items.COCOA_BEANS, 62));
@@ -196,14 +218,15 @@ public final class ArboristTests {
         mode(h, rig, "cutting_1");
         var tools = rig.items.inventory("cutting_tools");
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
-        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var shared = rig.items.inventory("collecting_tools");
+        shared.setStackInSlot(1, new ItemStack(Items.SHEARS));
         rig.energy.setStored(700);
         require(rig.items.inventory("saplings").insertItem(0, new ItemStack(Items.AZURE_BLUET, 4), false).isEmpty(),
             "Accept the sapling defined by the test datapack");
         h.succeedWhen(() -> {
             h.assertTrue(bases.stream().allMatch(p -> level.getBlockState(p).is(Blocks.AZURE_BLUET)), "Replant the defined sapling at all four bases");
             require(level.isEmptyBlock(limb) && level.isEmptyBlock(limb.above()) && level.isEmptyBlock(limb.above(2))
-                && tools.getStackInSlot(0).getDamageValue() == 5 && tools.getStackInSlot(1).getDamageValue() == 2
+                && tools.getStackInSlot(0).getDamageValue() == 5 && shared.getStackInSlot(1).getDamageValue() == 2
                 && rig.energy.stored() == 0, "Harvest both tagged logs and both propertyless leaf blocks");
         });
     }
@@ -299,17 +322,38 @@ public final class ArboristTests {
     @GameTest(template = "gym_empty")
     public static void cuttingAndCollectingSlotsAreIndependentlyFiltered(GameTestHelper h) {
         var rig = place(h);
+        var player = h.makeMockServerPlayerInLevel();
+        var menu = new MachineMenu(93, player.getInventory(), rig);
+        try {
+            var screen = menu.bound.screen();
+            var layout = menu.layout();
+            var axeCell = layout.bounds(screen.find("arborist_axe").orElseThrow());
+            var shearCell = layout.bounds(screen.find("arborist_picker").orElseThrow());
+            var bottleCell = layout.bounds(screen.find("arborist_bottles").orElseThrow());
+            var saplings = layout.bounds(screen.find("saplings_0").orElseThrow());
+            var cutting = layout.bounds(screen.find("cutting_mode").orElseThrow());
+            require(axeCell.y() == shearCell.y() && axeCell.x() < shearCell.x() && shearCell.x() == bottleCell.x()
+                && shearCell.y() < bottleCell.y() && shearCell.x() < saplings.x() && saplings.x() < cutting.x(),
+                "The two tool columns precede saplings and cutting controls");
+        } finally {
+            menu.removed(player);
+        }
         var cut = rig.items.inventory("cutting_tools");
         var collect = rig.items.inventory("collecting_tools");
         var axe = new ItemStack(Items.IRON_AXE);
         var shears = new ItemStack(Items.SHEARS);
-        require(!cut.isItemValid(0, axe) && !cut.isItemValid(1, shears), "No cutting closes both inputs");
+        require(!cut.isItemValid(0, axe) && collect.isItemValid(1, shears), "No cutting closes only the axe slot");
         mode(h, rig, "cutting_1");
-        require(cut.isItemValid(0, axe) && !cut.isItemValid(0, shears) && cut.isItemValid(1, shears),
-            "The cutting group separates the axe and leaf shears");
-        cut.setStackInSlot(1, shears.copy());
+        require(cut.isItemValid(0, axe) && !cut.isItemValid(0, shears) && !cut.isItemValid(1, shears)
+            && collect.isItemValid(1, shears), "One shared shears input in cutting mode");
+        cut.setStackInSlot(0, axe.copy());
+        var processor = ArboristProcessor.from(rig);
+        for (String action : List.of("sap_0", "fruit_0", "hive_3"))
+            require(!processor.invoke(FarmSupplies.id("arborist_" + action), h.makeMockPlayer(GameType.SURVIVAL)).accepted(),
+                "Collection settings are locked while cutting");
         mode(h, rig, "cutting_0");
-        require(!cut.isItemValid(1, shears) && cut.extractItem(1, 1, false).is(Items.SHEARS), "Installed shears can be removed");
+        mode(h, rig, "hive_3");
+        require(!cut.isItemValid(0, axe) && cut.extractItem(0, 1, false).is(Items.IRON_AXE), "Installed axe can be removed");
         require(collect.isItemValid(0, new ItemStack(Items.BUCKET)) && !collect.isItemValid(0, shears)
             && collect.isItemValid(1, shears) && !collect.isItemValid(1, axe), "Collecting tools remain independently filtered");
         h.succeed();
@@ -416,6 +460,31 @@ public final class ArboristTests {
         });
     }
 
+    @GameTest(template = "gym_empty", timeoutTicks = 450)
+    public static void pecksThroughTheNearestGroundLeavesToReachAnEnclosedTrunk(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3);
+        growOak(level, root);
+        for (var direction : Direction.Plane.HORIZONTAL)
+            level.setBlockAndUpdate(root.relative(direction), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        mode(h, rig, "cutting_2");
+        rig.items.inventory("cutting_tools").setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        rig.energy.setStored(800);
+        var bird = ArboristProcessor.from(rig);
+        boolean[] approached = {false};
+        h.onEachTick(() -> {
+            if (approached[0] || bird.peck() < 0) return;
+            var at = bird.bird(rig.getBlockPos().above());
+            require(at.relative(bird.heading()).equals(root.north()), "First peck faces the closest ground-level leaf");
+            approached[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(level.isEmptyBlock(root), "Finish the enclosed tree");
+            require(approached[0] && rig.energy.stored() == 0, "Harvest all eight tree blocks");
+        });
+    }
+
     private static void growOak(net.minecraft.server.level.ServerLevel level, BlockPos root) {
         level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
         for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), Blocks.OAK_LOG.defaultBlockState());
@@ -476,7 +545,8 @@ public final class ArboristTests {
         mode(h, rig, "cutting_2");
         var tools = rig.items.inventory("cutting_tools");
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
-        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var shared = rig.items.inventory("collecting_tools");
+        shared.setStackInSlot(1, new ItemStack(Items.SHEARS));
         rig.energy.setStored((5 + leaves) * 100);
         int expectedLeaves = leaves;
         var bird = ArboristProcessor.from(rig);
@@ -490,7 +560,7 @@ public final class ArboristTests {
             h.assertTrue(level.isEmptyBlock(root), "Waiting for the last peck to cut the stump");
             require(elapsed >= 90 && rig.energy.stored() == 0, "Pace the pecks and charge for every block");
             require(tools.getStackInSlot(0).getDamageValue() == 5
-                && tools.getStackInSlot(1).getDamageValue() == expectedLeaves, "Apply tool wear to each log and leaf");
+                && shared.getStackInSlot(1).getDamageValue() == expectedLeaves, "Apply tool wear to each log and leaf");
         });
     }
 
@@ -505,7 +575,8 @@ public final class ArboristTests {
         mode(h, rig, "cutting_1");
         var tools = rig.items.inventory("cutting_tools");
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
-        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var shared = rig.items.inventory("collecting_tools");
+        shared.setStackInSlot(1, new ItemStack(Items.SHEARS));
         var saplings = rig.items.inventory("saplings");
         var output = rig.items.inventory("output");
         require(saplings.getSlots() == 3 && output.getSlots() == 6, "Three sapling slots and six output slots");
@@ -529,7 +600,7 @@ public final class ArboristTests {
                 if (stack.is(Items.BIRCH_SAPLING)) overflow += stack.getCount();
             }
             require(saplings.getStackInSlot(1).getCount() == 64 && overflow == 3, "Fill saplings before general output");
-            require(tools.getStackInSlot(0).getDamageValue() == 3 && tools.getStackInSlot(1).getDamageValue() == 1,
+            require(tools.getStackInSlot(0).getDamageValue() == 3 && shared.getStackInSlot(1).getDamageValue() == 1,
                 "Use the axe on trunks and leaf shears on the crown");
         });
     }

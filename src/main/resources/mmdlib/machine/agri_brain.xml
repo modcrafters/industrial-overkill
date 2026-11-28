@@ -18,7 +18,7 @@
   <feature id="fertilizer_migration" type="industrial_overkill:fertilizer_migration"/>
   <storage>
     <fluids id="fluids">
-      <tank id="water" name="Water" capacity="4000" role="input" fluid="minecraft:water"/>
+      <tank id="water" name="Water" capacity="10000" role="input" fluid="minecraft:water"/>
     </fluids>
     <items id="items">
       <slots id="upgrades" name="Upgrades" count="9" role="manual" limit="1" automation="false"

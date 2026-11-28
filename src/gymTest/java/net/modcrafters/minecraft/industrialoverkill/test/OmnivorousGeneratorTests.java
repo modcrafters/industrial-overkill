@@ -105,8 +105,8 @@ public final class OmnivorousGeneratorTests {
         var water = new FluidStack(Fluids.WATER, 1000);
         var lava = new FluidStack(Fluids.LAVA, 1000);
         var residue = new FluidStack(FarmFluids.SEWAGE.source.get(), 250);
-        require(port != null && port.getTanks() == 2 && port.getTankCapacity(0) == 4000 && port.getTankCapacity(1) == 4000,
-            "Both fluid ports have four buckets of capacity");
+        require(port != null && port.getTanks() == 2 && port.getTankCapacity(0) == 10_000 && port.getTankCapacity(1) == 10_000,
+            "Both fluid ports have ten buckets of capacity");
         require(port.fill(lava, FluidAction.SIMULATE) == 1000 && port.fill(residue, FluidAction.EXECUTE) == 0
             && port.fill(water, FluidAction.EXECUTE) == 1000 && port.fill(lava, FluidAction.EXECUTE) == 0,
             "Only one of water or lava goes into Catalyst, and external fills cannot spill into Byproduct");
@@ -153,14 +153,14 @@ public final class OmnivorousGeneratorTests {
             && item.stack().is(Items.BOWL), "Wet fuel still returns its container");
         generator.screenItems().insertItem(0, new ItemStack(Items.POTATO), false);
         tanks.fill(new FluidStack(Fluids.WATER, 50), FluidAction.EXECUTE);
-        tanks.fillResult(1, new FluidStack(FarmFluids.SEWAGE.source.get(), 4000), FluidAction.EXECUTE);
+        tanks.fillResult(1, new FluidStack(FarmFluids.SEWAGE.source.get(), 10_000), FluidAction.EXECUTE);
         generator.serverTick();
         require(generator.getProgress() == 0 && tanks.getFluidInTank(0).getAmount() == 50, "A full byproduct tank prevents ignition");
         tanks.tank(1).drain(25, FluidAction.EXECUTE);
         generator.serverTick();
-        require(generator.getBurnRate() == 8 && tanks.getFluidInTank(1).getAmount() == 3975, "Water keeps the normal rate");
+        require(generator.getBurnRate() == 8 && tanks.getFluidInTank(1).getAmount() == 9_975, "Water keeps the normal rate");
         for (int i = 1; i < 100; i++) generator.serverTick();
-        require(generator.energy.stored() == 800 && tanks.getFluidInTank(0).isEmpty() && tanks.getFluidInTank(1).getAmount() == 4000,
+        require(generator.energy.stored() == 800 && tanks.getFluidInTank(0).isEmpty() && tanks.getFluidInTank(1).getAmount() == 10_000,
             "Water produces 25 mB of sewage at burnout");
         h.succeed();
     }

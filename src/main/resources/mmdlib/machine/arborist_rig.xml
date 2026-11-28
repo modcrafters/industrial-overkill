@@ -28,50 +28,55 @@
   <processor id="arborist" class="net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor"/>
   <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">
     <fill name="machine">
-      <hbox spacing="6" align="start">
-        <vbox spacing="2" align="center">
-          <inventory storage="cutting_tools" columns="1" spacing="2">
-            <io:cutting-slot id="arborist_axe" index="0" tooltip="arborist.axe"/>
-            <io:cutting-slot id="arborist_shears" index="1" tooltip="arborist.leaves"/>
-          </inventory>
-          <cycle-button id="cutting_mode" variable="$processors.arborist.cutting" tooltip="arborist.cutting">
-              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
-              <cycle-mode value="1" icon="industrial_overkill:planting_first_found" action="industrial_overkill:arborist_cutting_1" label="arborist.cutting.1"/>
-              <cycle-mode value="2" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_2" label="arborist.cutting.2"/>
-            </cycle-button>
-        </vbox>
-        <vbox spacing="2" align="center">
-          <inventory storage="collecting_tools" columns="3" spacing="2">
+      <hbox spacing="4" align="start">
+        <vbox spacing="2" align="start">
+          <hbox spacing="2">
+            <inventory storage="cutting_tools" columns="1">
+              <io:cutting-slot id="arborist_axe" index="0" tooltip="arborist.axe"/>
+            </inventory>
+            <inventory storage="collecting_tools" columns="1">
+              <io:hinted-slot id="arborist_picker" index="1" item="minecraft:shears" tooltip="arborist.picker"/>
+            </inventory>
+          </hbox>
+          <inventory storage="collecting_tools" columns="2" spacing="2">
             <io:hinted-slot id="arborist_bucket" index="0" item="minecraft:bucket" tooltip="arborist.container"/>
-            <io:hinted-slot id="arborist_picker" index="1" item="minecraft:shears" tooltip="arborist.picker"/>
             <io:hinted-slot id="arborist_bottles" index="2" item="minecraft:glass_bottle" tooltip="arborist.bottles"/>
           </inventory>
           <hbox spacing="2">
-            <cycle-button id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">
+            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#777777" tooltip="arborist.reserved"/>
+            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#777777" tooltip="arborist.reserved"/>
+          </hbox>
+        </vbox>
+        <inventory storage="saplings" columns="1" spacing="2">
+          <io:hinted-slot id="saplings_0" index="0" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+          <io:hinted-slot id="saplings_1" index="1" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+          <io:hinted-slot id="saplings_2" index="2" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+        </inventory>
+        <vbox spacing="2" align="start">
+          <cycle-button id="cutting_mode" variable="$processors.arborist.cutting" tooltip="arborist.cutting">
+            <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
+            <cycle-mode value="1" icon="industrial_overkill:planting_first_found" action="industrial_overkill:arborist_cutting_1" label="arborist.cutting.1"/>
+            <cycle-mode value="2" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_2" label="arborist.cutting.2"/>
+          </cycle-button>
+          <hbox spacing="2">
+            <io:collection-mode id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">
               <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_sap_0" label="arborist.sap.0"/>
               <cycle-mode value="1" icon="industrial_overkill:arborist_sap" action="industrial_overkill:arborist_sap_1" label="arborist.sap.1"/>
-            </cycle-button>
-            <cycle-button id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
+            </io:collection-mode>
+            <io:collection-mode id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
               <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_fruit_0" label="arborist.fruit.0"/>
               <cycle-mode value="1" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_1"
                           label="arborist.fruit.1" tooltip="arborist.fruit.requires_shears"/>
-            </cycle-button>
-            <cycle-button id="hive_mode" variable="$processors.arborist.hive" tooltip="arborist.hive">
-              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_hive_0" label="arborist.hive.0"/>
-              <cycle-mode value="1" icon="industrial_overkill:hive_bottle" action="industrial_overkill:arborist_hive_1" label="arborist.hive.1"/>
-              <cycle-mode value="2" icon="industrial_overkill:hive_comb" action="industrial_overkill:arborist_hive_2" label="arborist.hive.2"/>
-              <cycle-mode value="3" icon="industrial_overkill:hive_both" action="industrial_overkill:arborist_hive_3" label="arborist.hive.3"/>
-            </cycle-button>
+            </io:collection-mode>
           </hbox>
+          <io:collection-mode id="hive_mode" variable="$processors.arborist.hive" tooltip="arborist.hive">
+            <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_hive_0" label="arborist.hive.0"/>
+            <cycle-mode value="1" icon="industrial_overkill:hive_bottle" action="industrial_overkill:arborist_hive_1" label="arborist.hive.1"/>
+            <cycle-mode value="2" icon="industrial_overkill:hive_comb" action="industrial_overkill:arborist_hive_2" label="arborist.hive.2"/>
+            <cycle-mode value="3" icon="industrial_overkill:hive_both" action="industrial_overkill:arborist_hive_3" label="arborist.hive.3"/>
+          </io:collection-mode>
         </vbox>
-        <hbox spacing="2">
-          <inventory storage="saplings" columns="1" spacing="2">
-            <io:hinted-slot id="saplings_0" index="0" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
-            <io:hinted-slot id="saplings_1" index="1" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
-            <io:hinted-slot id="saplings_2" index="2" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
-          </inventory>
-          <inventory storage="output" columns="2" spacing="2" slot-tooltip="arborist.output"/>
-        </hbox>
+        <inventory storage="output" columns="2" spacing="2" slot-tooltip="arborist.output"/>
       </hbox>
     </fill>
     <fill name="tanks">

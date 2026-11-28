@@ -13,8 +13,8 @@
   </appearance>
   <storage>
     <fluids id="fluids">
-      <tank id="sewage" name="Liquid Input" capacity="4000" role="input" fluid-tag="industrial_overkill:fertilizer_maker_inputs"/>
-      <tank id="water" name="Water Output" capacity="4000" role="output" fluid="minecraft:water"/>
+      <tank id="sewage" name="Liquid Input" capacity="10000" role="input" fluid-tag="industrial_overkill:fertilizer_maker_inputs"/>
+      <tank id="water" name="Water Output" capacity="10000" role="output" fluid="minecraft:water"/>
     </fluids>
     <items id="items">
       <slots id="seeds" name="Compostable Seeds" count="4" role="input" item-tag="industrial_overkill:compostable_seeds"/>

@@ -39,7 +39,7 @@ import zone.moddev.mc.lib.machine.recipe.MachineRecipeInput;
 public record GeneratorCatalyst(Dose input, Optional<FluidAmount> outputFluid, float outputFluidChance,
     Optional<ItemStack> outputItem, float outputItemChance, double energyMultiplier, double burnRateMultiplier,
     float ashChance, float charcoalChance) implements Recipe<MachineRecipeInput> {
-    static final int CAPACITY = 4000;
+    static final int CAPACITY = 10_000;
     static final float BASE_ASH_CHANCE = 0.125F;
     private static final Codec<Float> CHANCE = Codec.floatRange(0, 1);
     private static final Codec<Double> MULTIPLIER = Codec.DOUBLE.validate(value -> Double.isFinite(value) && value > 0
