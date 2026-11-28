@@ -6,7 +6,7 @@ For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires 
 
 ### New since v0.0.1-alpha
 
-- **Arborist Rig.** A mechanical woodpecker flies around trunks and leaves to reach its work. Use an axe to cut straight oak and birch trees, reserve a sapling for replanting, or leave trees standing while the bird picks ripe cocoa and taps birch sap. The two tool groups have separate side configurations. Datapacks can add fruit and sap sources through the `industrial_overkill:arborist_fruit` and `industrial_overkill:arborist_sap` block data maps.
+- **Arborist Rig.** A mechanical woodpecker flies around trunks and leaves to reach its work. From its perch it scans the work area with green eye beams. Cutting modes finish one straight oak or birch at a time, with optional replanting. In No cutting mode it can tap a trunk once per recovery period and pick the ripe cocoa attached to it before returning home. The two tool groups have separate side configurations. Datapacks can add fruit and sap sources through the `industrial_overkill:arborist_fruit` and `industrial_overkill:arborist_sap` block data maps.
 
 - **Agri-Brain cactus spacing.** The drone leaves the four sides of a cactus free of new plantings, including when replanting after harvest. Diagonal plots remain available. Datapacks can give other blocks the same clearance with the `industrial_overkill:agri_brain_needs_clear_sides` block tag.
 

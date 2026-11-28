@@ -110,12 +110,15 @@ public final class ArboristTests {
         level.setBlockAndUpdate(cocoa.east(), Blocks.JUNGLE_LOG.defaultBlockState());
         level.setBlockAndUpdate(cocoa, Blocks.COCOA.defaultBlockState().setValue(CocoaBlock.FACING, Direction.EAST)
             .setValue(CocoaBlock.AGE, 2));
+        var other = cocoa.east(2);
+        level.setBlockAndUpdate(other, Blocks.COCOA.defaultBlockState().setValue(CocoaBlock.FACING, Direction.WEST)
+            .setValue(CocoaBlock.AGE, 2));
         var obstacle = dock.south(2);
         level.setBlockAndUpdate(obstacle, Blocks.OAK_LOG.defaultBlockState());
-        rig.energy.setStored(100);
+        rig.energy.setStored(200);
         var collectors = rig.items.inventory("collecting_tools");
         h.runAtTickTime(40, () -> {
-            require(level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 2 && rig.energy.stored() == 100
+            require(level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 2 && rig.energy.stored() == 200
                 && rig.items.inventory("output").getStackInSlot(0).isEmpty(), "Wait for fruit shears before harvesting");
             require(collectors.insertItem(1, new ItemStack(Items.SHEARS), false).isEmpty(), "Accept shears in the fruit slot");
         });
@@ -125,14 +128,17 @@ public final class ArboristTests {
             var from = flight.bird(dock);
             var next = flight.next(dock);
             require(from.distManhattan(next) <= 1 && ArboristProcessor.open(level, from, next), "Every advertised hop is clear");
+            if (rig.items.inventory("output").getStackInSlot(0).getCount() == 3)
+                require(!from.equals(dock) && flight.scannedBlock(level.getGameTime()) == null, "Finish both pods in one visit");
             if (from.getZ() == obstacle.getZ() && !from.equals(obstacle)) detour[0] = true;
         });
         h.succeedWhen(() -> {
             var beans = rig.items.inventory("output").getStackInSlot(0);
-            h.assertTrue(beans.is(Items.COCOA_BEANS) && beans.getCount() == 3, "Waiting for three cocoa beans");
-            require(detour[0] && level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 0, "The bird went around the log and reset the pod");
-            require(rig.energy.stored() == 0 && rig.items.inventory("collecting_tools").getStackInSlot(1).getDamageValue() == 1,
-                "A successful pick uses 100 FE and one shears durability");
+            h.assertTrue(beans.is(Items.COCOA_BEANS) && beans.getCount() == 6, "Waiting for both ripe pods");
+            require(detour[0] && level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 0
+                && level.getBlockState(other).getValue(CocoaBlock.AGE) == 0, "The bird went around the log and reset both pods");
+            require(rig.energy.stored() == 0 && rig.items.inventory("collecting_tools").getStackInSlot(1).getDamageValue() == 2,
+                "Each pick uses 100 FE and one shears durability");
         });
     }
 
@@ -143,8 +149,14 @@ public final class ArboristTests {
         var level = h.getLevel();
         level.setBlockAndUpdate(trunk.below(), Blocks.DIRT.defaultBlockState());
         level.setBlockAndUpdate(trunk, Blocks.BIRCH_LOG.defaultBlockState());
+        level.setBlockAndUpdate(trunk.above(), Blocks.BIRCH_LOG.defaultBlockState());
+        mode(h, rig, "cutting_2");
         rig.items.inventory("collecting_tools").setStackInSlot(0, new ItemStack(Items.BUCKET));
         rig.energy.setStored(300);
+        h.runAtTickTime(45, () -> {
+            require(rig.fluids.getFluidInTank(0).isEmpty(), "Cutting mode must not fall back to tapping");
+            mode(h, rig, "cutting_0");
+        });
         h.runAtTickTime(160, () -> {
             var fluid = rig.fluids.getFluidInTank(0);
             require(fluid.is(FarmFluids.BIRCH_SAP.source) && fluid.getAmount() == 1000, "One tap fills the output tank");
@@ -152,6 +164,48 @@ public final class ArboristTests {
                 && rig.energy.stored() == 200 && level.getBlockState(trunk).is(Blocks.BIRCH_LOG), "Keep the bucket and respect recovery");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 900)
+    public static void woodpeckerRecoversWhenANewCanopyGrowsAroundIt(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var dock = rig.getBlockPos().above();
+        var first = rig.getBlockPos().south(4).west(2);
+        var second = rig.getBlockPos().south(5).east(2);
+        var flight = ArboristProcessor.from(rig);
+        growOak(level, first);
+        mode(h, rig, "cutting_2");
+        rig.items.inventory("cutting_tools").setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        rig.energy.setStored(1000);
+        var grew = new boolean[1];
+        var revisitedPerch = new boolean[1];
+        h.onEachTick(() -> {
+            var at = flight.bird(dock);
+            if (!grew[0] && !at.equals(dock) && at.distManhattan(dock) >= 2) {
+                growOak(level, second);
+                level.setBlockAndUpdate(at, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                grew[0] = true;
+            }
+            if (flight.scannedBlock(level.getGameTime()) != null) {
+                require(at.equals(dock), "Only scan from the perch");
+                if (level.isEmptyBlock(first)) revisitedPerch[0] = true;
+            }
+            if (grew[0] && !level.isEmptyBlock(first)) require(level.getBlockState(second.above(2)).is(Blocks.OAK_LOG),
+                "Do not switch trees mid-cut");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(grew[0] && level.isEmptyBlock(first) && level.isEmptyBlock(second)
+                && dock.equals(flight.bird(dock)) && flight.scannedBlock(level.getGameTime()) != null, "Finish both jobs and resume scanning");
+            require(revisitedPerch[0] && rig.items.inventory("cutting_tools").getStackInSlot(0).getDamageValue() == 6,
+                "Return to the perch and harvest all six logs");
+        });
+    }
+
+    private static void growOak(net.minecraft.server.level.ServerLevel level, BlockPos root) {
+        level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+        for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), Blocks.OAK_LOG.defaultBlockState());
+        level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
     }
 
     @GameTest(template = "gym_empty", timeoutTicks = 240)

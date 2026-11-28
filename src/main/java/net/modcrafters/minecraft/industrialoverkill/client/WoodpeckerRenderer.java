@@ -15,6 +15,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -114,6 +115,8 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         float lift = (float)Math.min(1, center.distanceTo(Vec3.atCenterOf(dock)) * 2);
         var heading = lift > .001 ? flight.heading() : rig.facing().getOpposite();
         var direction = motion.velocity().lengthSqr() > .0001 ? motion.velocity() : Vec3.atLowerCornerOf(heading.getNormal());
+        var scanned = flight.scannedBlock(level.getGameTime());
+        if (scanned != null) direction = Vec3.atCenterOf(scanned).subtract(center);
         var attitude = attitudes.computeIfAbsent(rig, key -> new Attitude(-rig.facing().getOpposite().toYRot(), time));
         attitude.turn(direction, time);
         var lightAtBird = LevelRenderer.getLightColor(level, cell);
@@ -135,6 +138,29 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
             pose.popPose();
         }
         pose.popPose();
+        if (scanned != null && level.hasChunkAt(scanned)) {
+            var delta = Vec3.atCenterOf(scanned).subtract(center);
+            double extent = Math.max(Math.abs(delta.x), Math.max(Math.abs(delta.y), Math.abs(delta.z)));
+            var end = local.add(delta);
+            if (!level.isEmptyBlock(scanned) && extent > .5) end = end.subtract(delta.scale(.505 / extent));
+            var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
+                .subtract(Vec3.atLowerCornerOf(rig.getBlockPos()));
+            for (int side : new int[]{-1, 1}) {
+                // Centers of the two exposed ends of the eye bar, in the bird model's own coordinates.
+                var eye = new Vector3f(side * 2.95f, 3.15f, 2.65f).mul(.6f / 16)
+                    .rotateX((float)Math.toRadians(attitude.pitch + nod)).rotateY((float)Math.toRadians(attitude.yaw));
+                scanBeam(local.add(eye.x, eye.y, eye.z), end, camera, pose, buffers);
+            }
+        }
+    }
+
+    private static void scanBeam(Vec3 eye, Vec3 end, Vec3 camera, PoseStack pose, MultiBufferSource buffers) {
+        var width = end.subtract(eye).cross(camera.subtract(eye)).normalize().scale(.012);
+        var vertices = buffers.getBuffer(RenderType.debugQuads());
+        var matrix = pose.last();
+        for (var point : List.of(eye.subtract(width), eye.add(width), end.add(width), end.subtract(width))) {
+            vertices.addVertex(matrix, (float)point.x, (float)point.y, (float)point.z).setColor(0xcc6aff78);
+        }
     }
 
     private static void draw(ModelResourceLocation part, PoseStack pose, MultiBufferSource buffers, int light, int overlay) {
@@ -150,6 +176,9 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         var flight = ArboristProcessor.from(rig);
         var bounds = new AABB(rig.getBlockPos()).minmax(new AABB(flight.bird(dock))).minmax(new AABB(flight.next(dock)));
         for (var cell : flight.flightPath()) bounds = bounds.minmax(new AABB(dock.offset(cell)));
+        var level = rig.getLevel();
+        var scanned = level == null ? null : flight.scannedBlock(level.getGameTime());
+        if (scanned != null) bounds = bounds.minmax(new AABB(scanned));
         return bounds;
     }
 }
