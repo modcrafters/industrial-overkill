@@ -231,6 +231,47 @@ public final class ArboristTests {
         level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
     }
 
+    @GameTest(template = "gym_empty", timeoutTicks = 550)
+    public static void cutsFullOakInAboutFiveSecondsAtTheTrunk(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(4);
+        level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+        for (int y = 0; y < 5; y++) level.setBlockAndUpdate(root.above(y), Blocks.OAK_LOG.defaultBlockState());
+        // Two broad lower layers, a narrow upper layer and a five-leaf cap.
+        int leaves = 0;
+        for (int y = 2; y <= 5; y++) {
+            int radius = y < 4 ? 2 : 1;
+            for (int x = -radius; x <= radius; x++) for (int z = -radius; z <= radius; z++) {
+                if (x == 0 && z == 0 && y < 5) continue;
+                if (y != 4 && Math.abs(x) == radius && Math.abs(z) == radius) continue;
+                var leaf = Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE,
+                    Math.abs(x) + Math.abs(z) + Math.max(0, y - 4));
+                level.setBlockAndUpdate(root.offset(x, y, z), leaf);
+                leaves++;
+            }
+        }
+        mode(h, rig, "cutting_2");
+        var tools = rig.items.inventory("cutting_tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        rig.energy.setStored((5 + leaves) * 100);
+        int expectedLeaves = leaves;
+        var bird = ArboristProcessor.from(rig);
+        long[] firstPeck = {-1};
+        h.succeedWhen(() -> {
+            h.assertTrue(bird.peck() >= 0, "Waiting for the woodpecker to reach the oak");
+            if (firstPeck[0] < 0) firstPeck[0] = bird.peck();
+            require(bird.bird(rig.getBlockPos().above()).distManhattan(root) == 1, "Fell the tree from the trunk");
+            long elapsed = level.getGameTime() - firstPeck[0];
+            require(elapsed <= 105, "A full oak should take about 100 ticks once cutting starts");
+            h.assertTrue(level.isEmptyBlock(root), "Waiting for the last peck to cut the stump");
+            require(elapsed >= 90 && rig.energy.stored() == 0, "Pace the pecks and charge for every block");
+            require(tools.getStackInSlot(0).getDamageValue() == 5
+                && tools.getStackInSlot(1).getDamageValue() == expectedLeaves, "Apply tool wear to each log and leaf");
+        });
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 400)
     public static void cuttingReplantsUsingAReservedSapling(GameTestHelper h) {
         var rig = place(h);
