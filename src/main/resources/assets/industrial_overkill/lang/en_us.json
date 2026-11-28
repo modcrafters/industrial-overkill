@@ -64,6 +64,7 @@
   "arborist.fruit": "Click to toggle fruit picking",
   "arborist.fruit.0": "Fruit picking off",
   "arborist.fruit.1": "Fruit picking on",
+  "arborist.fruit.requires_shears": "Place shears in the Collecting Tools slot above this button.",
   "arborist.sap": "Click to toggle sap tapping",
   "arborist.sap.0": "Sap tapping off",
   "arborist.sap.1": "Sap tapping on",

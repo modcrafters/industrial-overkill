@@ -77,8 +77,13 @@ public final class ArboristTests {
             .setValue(CocoaBlock.AGE, 2));
         var obstacle = dock.south(2);
         level.setBlockAndUpdate(obstacle, Blocks.OAK_LOG.defaultBlockState());
-        rig.items.inventory("collecting_tools").setStackInSlot(1, new ItemStack(Items.SHEARS));
         rig.energy.setStored(100);
+        var collectors = rig.items.inventory("collecting_tools");
+        h.runAtTickTime(40, () -> {
+            require(level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 2 && rig.energy.stored() == 100
+                && rig.items.inventory("output").getStackInSlot(0).isEmpty(), "Wait for fruit shears before harvesting");
+            require(collectors.insertItem(1, new ItemStack(Items.SHEARS), false).isEmpty(), "Accept shears in the fruit slot");
+        });
         var detour = new boolean[1];
         h.onEachTick(() -> {
             var flight = ArboristProcessor.from(rig);
@@ -88,7 +93,8 @@ public final class ArboristTests {
             if (from.getZ() == obstacle.getZ() && !from.equals(obstacle)) detour[0] = true;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(rig.items.inventory("output").getStackInSlot(0).getCount() == 3, "Waiting for three cocoa beans");
+            var beans = rig.items.inventory("output").getStackInSlot(0);
+            h.assertTrue(beans.is(Items.COCOA_BEANS) && beans.getCount() == 3, "Waiting for three cocoa beans");
             require(detour[0] && level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 0, "The bird went around the log and reset the pod");
             require(rig.energy.stored() == 0 && rig.items.inventory("collecting_tools").getStackInSlot(1).getDamageValue() == 1,
                 "A successful pick uses 100 FE and one shears durability");

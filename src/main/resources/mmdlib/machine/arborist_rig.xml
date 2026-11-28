@@ -49,7 +49,8 @@
             </cycle-button>
             <cycle-button id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
               <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_fruit_0" label="arborist.fruit.0"/>
-              <cycle-mode value="1" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_1" label="arborist.fruit.1"/>
+              <cycle-mode value="1" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_1"
+                          label="arborist.fruit.1" tooltip="arborist.fruit.requires_shears"/>
             </cycle-button>
           </hbox>
         </vbox>
