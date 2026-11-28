@@ -346,6 +346,7 @@ installed. It defaults to 8 and can be set from 0 to 32 for the whole work area.
   bottom tool slot when the adult count exceeds the target. Occupied Couriers
   go to the 3×3 item output. Packing waits if the item output is full.
 
+The three tool slots share one **Tools** colour and side configuration.
 The feed input opens with Pair Pressure or Snackcelerator. The shears and
 Courier slots open with Baa-rber Shop and Livestock To Go, respectively.
 Removing an add-on immediately blocks new items from its input through the menu

@@ -228,7 +228,7 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
         if (animal instanceof Cow cow) {
             milk(resources, cow, level.getGameTime());
         } else if (animal instanceof Sheep sheep && installed(context, SHEARING)) {
-            var shears = resources.items("shears").peek(0);
+            var shears = resources.items("tools").peek(RanchTool.SHEARS.slot);
             if (!shears.isEmpty()) shear(resources, level, sheep, shears);
         }
     }
@@ -298,8 +298,8 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
 
     private boolean packageAdult(ServerLevel level, MachineInventory resources, Animal animal, int keep) {
         if (animal.isBaby() || animal.isInLove()) return false;
-        var couriers = resources.items("couriers");
-        var courier = couriers.peek(0);
+        var tools = resources.items("tools");
+        var courier = tools.peek(RanchTool.COURIER.slot);
         if (!CritterCourierProcessor.isEmptyCourier(courier)) return false;
         if (herd.present(level).filter(member -> !member.isBaby()).limit(keep + 1).count() <= keep) return false;
 
@@ -308,7 +308,8 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
         var packed = courier.copyWithCount(1);
         CritterCourierProcessor.OCCUPANT.write(packed, snapshot);
         try (var transaction = resources.begin()) {
-            if (resources.items("output").insert(packed, transaction) != 1 || couriers.extract(0, 1, transaction) != 1
+            if (resources.items("output").insert(packed, transaction) != 1
+                || tools.extract(RanchTool.COURIER.slot, 1, transaction) != 1
                 || resources.energy("energy").consume(ENERGY_PER_ACTION, transaction) != ENERGY_PER_ACTION) return false;
             transaction.commit();
         }
@@ -333,11 +334,12 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
     }
 
     private static boolean storeMilk(MachineInventory resources, MachineTx transaction) {
-        var tools = resources.items("containers");
-        var tool = tools.peek(0);
+        var tools = resources.items("tools");
+        int slotIndex = RanchTool.BUCKET.slot;
+        var tool = tools.peek(slotIndex);
         var handler = containerHandler(tool);
         var milk = new FluidStack(NeoForgeMod.MILK, FluidType.BUCKET_VOLUME);
-        if (tools.free(0) == 0 || handler == null || handler.fill(milk, FluidAction.SIMULATE) <= 0) return false;
+        if (tools.free(slotIndex) == 0 || handler == null || handler.fill(milk, FluidAction.SIMULATE) <= 0) return false;
 
         var output = resources.items("output");
         int remaining = milk.getAmount();
@@ -358,14 +360,14 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
         }
 
         boolean reusableBucket = tool.is(Items.BUCKET);
-        while (remaining > 0 && handler != null && tools.free(0) > (reusableBucket ? 1 : 0)) {
+        while (remaining > 0 && handler != null && tools.free(slotIndex) > (reusableBucket ? 1 : 0)) {
             int filled = fillWithMilk(handler, milk, remaining);
             var result = handler.getContainer();
             if (filled == 0 || !output.fits(List.of(result))) break;
-            if (tools.extract(0, 1, transaction) != 1
+            if (tools.extract(slotIndex, 1, transaction) != 1
                 || output.insert(result, transaction) != result.getCount()) return false;
             remaining -= filled;
-            if (remaining > 0) handler = containerHandler(tools.peek(0));
+            if (remaining > 0) handler = containerHandler(tools.peek(slotIndex));
         }
         if (remaining == 0) return true;
         // Keep one empty vanilla bucket to route milk that could not go into items.
@@ -396,13 +398,13 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
         // Require room for the largest vanilla roll before choosing a yield.
         if (!output.fits(List.of(new ItemStack(wool, 3)))) return false;
         var drops = new ItemStack(wool, 1 + level.random.nextInt(3));
-        var toolSlot = resources.items("shears");
+        var tools = resources.items("tools");
         var wornShears = shears.copy();
         wornShears.hurtAndBreak(1, level, null, item -> {});
         try (var transaction = resources.begin()) {
             if (output.insert(drops, transaction) != drops.getCount()
-                || toolSlot.extract(0, 1, transaction) != 1
-                || (!wornShears.isEmpty() && toolSlot.insert(0, wornShears, transaction) != 1)
+                || tools.extract(RanchTool.SHEARS.slot, 1, transaction) != 1
+                || (!wornShears.isEmpty() && tools.insert(RanchTool.SHEARS.slot, wornShears, transaction) != 1)
                 || resources.energy("energy").consume(ENERGY_PER_ACTION, transaction) != ENERGY_PER_ACTION) return false;
             transaction.commit();
         }

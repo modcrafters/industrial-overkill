@@ -22,6 +22,9 @@ final class RanchClientState implements MachineFeature<CompoundTag> {
     RanchClientState(String key, DefinedMachineEntity machine) {
         this.key = key;
         this.machine = machine;
+        for (var tool : RanchTool.values()) {
+            machine.items.migrateLayout(tool.legacyInventory, List.of(new ItemInventories.Address("tools", tool.slot)));
+        }
         for (var socket : RanchAddons.Socket.values()) {
             // Fold the former one-slot inventories into the last four grid slots.
             machine.items.migrateLayout(socket.legacyInventory,

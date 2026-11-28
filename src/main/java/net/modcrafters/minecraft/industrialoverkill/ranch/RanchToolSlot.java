@@ -29,27 +29,20 @@ import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 /** An ordinary tool slot with a synchronized indication of its add-on requirement. */
 public final class RanchToolSlot extends ItemSlotElement implements SynchronizedElement {
     private static final ElementSync<Boolean> ENABLED = ElementSync.field(RanchAddons.id("ranch_tool_enabled"),
-        ByteBufCodecs.BOOL.cast(), 1, element -> ((RanchToolSlot) element).tool == Tool.BUCKET)
+        ByteBufCodecs.BOOL.cast(), 1, element -> ((RanchToolSlot) element).tool == RanchTool.BUCKET)
         .sample(source -> ((RanchToolSlot) source.element()).enabledOn(source.machine())).build();
 
-    private enum Tool {
-        SHEARS(RanchAddons.Socket.SHEARING), BUCKET(null), COURIER(RanchAddons.Socket.PACKAGING);
+    private final RanchTool tool;
 
-        private final RanchAddons.Socket addon;
-        Tool(RanchAddons.Socket addon) { this.addon = addon; }
-    }
-
-    private final Tool tool;
-
-    private RanchToolSlot(Common common, Tool tool) {
-        super(common, 0, SlotKind.NORMAL, Appearance.standard(SlotSize.NORMAL, Optional.empty(), Optional.empty()));
+    private RanchToolSlot(Common common, RanchTool tool) {
+        super(common, tool.slot, SlotKind.NORMAL, Appearance.standard(SlotSize.NORMAL, Optional.empty(), Optional.empty()));
         this.tool = tool;
     }
 
     static void register() {
         ScreenTags.GLOBAL.register(new QName("https://moddev.zone/industrial-overkill/screen", "tool-slot"),
             ScreenTag.element(RanchToolSlot.class, xml -> new RanchToolSlot(xml.common(),
-                Tool.valueOf(xml.attribute("tool").toUpperCase(Locale.ROOT))))
+                RanchTool.valueOf(xml.attribute("tool").toUpperCase(Locale.ROOT))))
                 .attribute("tool", ScreenAttribute.required("xs:string")).group("slots").build());
     }
 
