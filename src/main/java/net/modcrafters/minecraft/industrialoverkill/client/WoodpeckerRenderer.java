@@ -115,7 +115,7 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         float lift = (float)Math.min(1, center.distanceTo(Vec3.atCenterOf(dock)) * 2);
         var heading = lift > .001 ? flight.heading() : rig.facing().getOpposite();
         var direction = motion.velocity().lengthSqr() > .0001 ? motion.velocity() : Vec3.atLowerCornerOf(heading.getNormal());
-        var scanned = flight.scannedBlock(level.getGameTime());
+        var scanned = flight.scannedBlock();
         if (scanned != null) direction = Vec3.atCenterOf(scanned).subtract(center);
         var attitude = attitudes.computeIfAbsent(rig, key -> new Attitude(-rig.facing().getOpposite().toYRot(), time));
         attitude.turn(direction, time);
@@ -177,7 +177,7 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         var bounds = new AABB(rig.getBlockPos()).minmax(new AABB(flight.bird(dock))).minmax(new AABB(flight.next(dock)));
         for (var cell : flight.flightPath()) bounds = bounds.minmax(new AABB(dock.offset(cell)));
         var level = rig.getLevel();
-        var scanned = level == null ? null : flight.scannedBlock(level.getGameTime());
+        var scanned = level == null ? null : flight.scannedBlock();
         if (scanned != null) bounds = bounds.minmax(new AABB(scanned));
         return bounds;
     }

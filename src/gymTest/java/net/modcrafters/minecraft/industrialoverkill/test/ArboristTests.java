@@ -23,6 +23,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
 import net.modcrafters.minecraft.industrialoverkill.arborist.BirdRoute;
 import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
+import net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
@@ -30,6 +31,28 @@ import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 @GameTestHolder("industrial_overkill_agri")
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty", timeoutTicks = 130)
+    public static void perchedScanFollowsTheGearboxWorkClock(GameTestHelper h) {
+        var rig = place(h);
+        rig.energy.setStored(100);
+        var scanner = ArboristProcessor.from(rig);
+        var area = scanner.workingArea();
+        var origin = rig.getBlockPos();
+        var facing = rig.facing();
+        h.runAtTickTime(3, () -> require(area.snakeBlockAt(origin, facing, 0).equals(scanner.scannedBlock()),
+            "The first cell remains illuminated during its scan"));
+        h.runAtTickTime(58, () -> {
+            require(area.snakeBlockAt(origin, facing, 6).equals(scanner.scannedBlock()),
+                "The unupgraded beam advances six cells in 55 ticks");
+            rig.screenInventory("mmdlib_gearbox").setStackInSlot(0, new ItemStack(MachineUpgrades.GEARBOX.get(), 8));
+        });
+        h.runAtTickTime(113, () -> {
+            require(area.snakeBlockAt(origin, facing, 18).equals(scanner.scannedBlock()),
+                "Eight gearboxes advance another twelve cells in 55 ticks");
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "gym_empty")
     public static void woodpeckerFliesContinuouslyBetweenSnapshots(GameTestHelper h) {
         var dock = BlockPos.ZERO;
@@ -101,7 +124,7 @@ public final class ArboristTests {
         h.succeed();
     }
 
-    @GameTest(template = "gym_empty", timeoutTicks = 220)
+    @GameTest(template = "gym_empty", timeoutTicks = 900)
     public static void birdPicksCocoaBeyondAnObstruction(GameTestHelper h) {
         var rig = place(h);
         var level = h.getLevel();
@@ -129,7 +152,7 @@ public final class ArboristTests {
             var next = flight.next(dock);
             require(from.distManhattan(next) <= 1 && ArboristProcessor.open(level, from, next), "Every advertised hop is clear");
             if (rig.items.inventory("output").getStackInSlot(0).getCount() == 3)
-                require(!from.equals(dock) && flight.scannedBlock(level.getGameTime()) == null, "Finish both pods in one visit");
+                require(!from.equals(dock) && flight.scannedBlock() == null, "Finish both pods in one visit");
             if (from.getZ() == obstacle.getZ() && !from.equals(obstacle)) detour[0] = true;
         });
         h.succeedWhen(() -> {
@@ -142,7 +165,7 @@ public final class ArboristTests {
         });
     }
 
-    @GameTest(template = "gym_empty", timeoutTicks = 200)
+    @GameTest(template = "gym_empty", timeoutTicks = 830)
     public static void rootedBirchIsTappedOnceAndLastBucketRoutesToTank(GameTestHelper h) {
         var rig = place(h);
         var trunk = rig.getBlockPos().south(3);
@@ -153,11 +176,11 @@ public final class ArboristTests {
         mode(h, rig, "cutting_2");
         rig.items.inventory("collecting_tools").setStackInSlot(0, new ItemStack(Items.BUCKET));
         rig.energy.setStored(300);
-        h.runAtTickTime(45, () -> {
+        h.runAtTickTime(225, () -> {
             require(rig.fluids.getFluidInTank(0).isEmpty(), "Cutting mode must not fall back to tapping");
             mode(h, rig, "cutting_0");
         });
-        h.runAtTickTime(160, () -> {
+        h.runAtTickTime(800, () -> {
             var fluid = rig.fluids.getFluidInTank(0);
             require(fluid.is(FarmFluids.BIRCH_SAP.source) && fluid.getAmount() == 1000, "One tap fills the output tank");
             require(rig.items.inventory("collecting_tools").getStackInSlot(0).is(Items.BUCKET)
@@ -187,7 +210,7 @@ public final class ArboristTests {
                 level.setBlockAndUpdate(at, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
                 grew[0] = true;
             }
-            if (flight.scannedBlock(level.getGameTime()) != null) {
+            if (flight.scannedBlock() != null) {
                 require(at.equals(dock), "Only scan from the perch");
                 if (level.isEmptyBlock(first)) revisitedPerch[0] = true;
             }
@@ -196,7 +219,7 @@ public final class ArboristTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(grew[0] && level.isEmptyBlock(first) && level.isEmptyBlock(second)
-                && dock.equals(flight.bird(dock)) && flight.scannedBlock(level.getGameTime()) != null, "Finish both jobs and resume scanning");
+                && dock.equals(flight.bird(dock)) && flight.scannedBlock() != null, "Finish both jobs and resume scanning");
             require(revisitedPerch[0] && rig.items.inventory("cutting_tools").getStackInSlot(0).getDamageValue() == 6,
                 "Return to the perch and harvest all six logs");
         });
@@ -208,7 +231,7 @@ public final class ArboristTests {
         level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
     }
 
-    @GameTest(template = "gym_empty", timeoutTicks = 240)
+    @GameTest(template = "gym_empty", timeoutTicks = 400)
     public static void cuttingReplantsUsingAReservedSapling(GameTestHelper h) {
         var rig = place(h);
         var level = h.getLevel();

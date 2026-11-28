@@ -19,6 +19,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainProcessor;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorAction;
@@ -33,6 +34,9 @@ import zone.moddev.mc.lib.machine.neoforge.FeatureSync;
 
 public final class ArboristProcessor extends StoredProcessor implements StorageAdmission, WorkingArea.Provider {
     public static final int HOP_TICKS = 4;
+    // Six cells in the time Agri-Brain spends travelling to and checking five empty plots.
+    private static final int SCAN_UNITS_PER_WORK_TICK = 6;
+    private static final int SCAN_UNITS_PER_CELL = 5 * (AgriBrainProcessor.TRAVEL_TICKS + AgriBrainProcessor.PHASE_TICKS);
     static final int ACTION_FE = 100;
     private final ProcessorState.Key<Integer> cutting = mode("cutting", 2, 0);
     private final ProcessorState.Key<Integer> fruit = mode("fruit", 1, 1);
@@ -62,9 +66,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<List<DeferredCut>> deferredCuts = variables.value("deferred_cuts",
         DeferredCut.CODEC.listOf(), List.<DeferredCut>of(), List::copyOf).define();
     private final ProcessorState.Key<Integer> cursor = variables.integer("scan_cursor", 0, Integer.MAX_VALUE, 0).define();
-    private final ProcessorState.Key<Integer> scanBase = variables.integer("scan_base", 0, Integer.MAX_VALUE, 0).synced().define();
+    private final ProcessorState.Key<Integer> scanCell = variables.integer("scan_cell", -1, Integer.MAX_VALUE, -1).synced().define();
     private final ProcessorState.Key<Integer> scanRadius = variables.integer("scan_radius", 0, 128, 0).synced().define();
-    private final ProcessorState.Key<Long> scanStart = variables.value("scan_start", Codec.LONG, -1L, UnaryOperator.identity()).synced().define();
+    private final ProcessorState.Key<Integer> scanWork = variables.integer("scan_work", 0, SCAN_UNITS_PER_CELL - 1, 0).define();
 
     private enum Job { CUT, PICK, TAP, RETURN }
     private record Target(Job job, BlockPos pos) {}
@@ -116,11 +120,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     public long peck() { return variables.get(peck); }
     public long departure() { return variables.get(departure); }
 
-    public BlockPos scannedBlock(long time) {
-        long start = variables.get(scanStart);
-        if (start < 0 || executionStatus() != ProcessState.RUNNING) return null;
+    public BlockPos scannedBlock() {
+        int index = variables.get(scanCell);
+        if (index < 0 || executionStatus() != ProcessState.RUNNING) return null;
         var area = baseWorkingArea().expandHorizontal(variables.get(scanRadius));
-        int index = Math.floorMod(variables.get(scanBase) + Math.max(0, time - start), area.size());
         return area.snakeBlockAt(machine.position(), machine.blockState().getValue(BlockStateProperties.HORIZONTAL_FACING), index);
     }
 
@@ -152,8 +155,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     public ProcessState process(ProcessorState state, ProcessorMachine host, int deltaTicks) {
         if (!(host.level() instanceof ServerLevel level)) return ProcessState.IDLE;
         long time = level.getGameTime();
-        if (lastTick == time) return executionStatus();
-        boolean interrupted = lastTick != time - 1;
+        // Gearboxes can schedule a second work tick. Only the perched scanner uses it.
+        if (lastTick == time && state.get(scanCell) < 0) return executionStatus();
         lastTick = time;
         var dock = host.position().above();
         var at = bird(dock);
@@ -205,7 +208,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (target == null && !at.equals(dock)) target = available(level, Job.RETURN, dock);
             if (target == null) {
                 if (powered && at.equals(dock)) {
-                    scan(level, host, area, facing, bounds, interrupted);
+                    scan(level, host, area, facing, bounds);
                     return ProcessState.RUNNING;
                 }
                 stopScan(host);
@@ -305,22 +308,28 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     }
 
     private void stopScan(ProcessorMachine host) {
-        if (variables.get(scanStart) < 0) return;
-        variables.set(scanStart, -1L);
+        if (variables.get(scanCell) < 0) return;
+        variables.set(scanCell, -1);
         syncFlight(host);
     }
 
-    /** One cell per tick. The client reconstructs the same sweep between synchronization packets. */
-    private void scan(ServerLevel level, ProcessorMachine host, WorkingArea area, Direction facing, AABB bounds, boolean interrupted) {
+    private void scan(ServerLevel level, ProcessorMachine host, WorkingArea area, Direction facing, AABB bounds) {
         int radius = rangeUpgrades();
         int index = variables.get(cursor) % area.size();
-        if (variables.get(scanRadius) != radius) index = 0;
-        if (interrupted || variables.get(scanStart) < 0 || variables.get(scanRadius) != radius) {
-            variables.set(scanBase, index);
+        boolean resized = variables.get(scanRadius) != radius;
+        if (resized) {
+            index = 0;
+            variables.set(cursor, index);
+            variables.set(scanWork, 0);
             variables.set(scanRadius, radius);
-            variables.set(scanStart, level.getGameTime());
+        }
+        if (resized || variables.get(scanCell) != index) {
+            variables.set(scanCell, index);
             syncFlight(host);
         }
+        int work = variables.get(scanWork) + SCAN_UNITS_PER_WORK_TICK;
+        variables.set(scanWork, work % SCAN_UNITS_PER_CELL);
+        if (work < SCAN_UNITS_PER_CELL) return;
         variables.set(cursor, (index + 1) % area.size());
         if (index == 0) {
             var saved = variables.get(deferredCuts);
