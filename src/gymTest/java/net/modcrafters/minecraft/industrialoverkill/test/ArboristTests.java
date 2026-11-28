@@ -53,10 +53,19 @@ public final class ArboristTests {
             .filter(part -> FarmSupplies.id("block/machine/agricultural_powered_sides").equals(part.model()))
             .findFirst().orElseThrow(() -> new AssertionError("Missing agricultural casing lights"));
         var registries = h.getLevel().registryAccess();
+        var fronts = rig.definition.modelParts().stream()
+            .filter(part -> part.overlay() != null && FarmSupplies.id("block/agricultural/arborist_rig/front").equals(part.overlay().texture()))
+            .toList();
+        require(fronts.size() == 2 && fronts.stream().filter(part -> part.overlay().emissive()).count() == 1,
+            "The tree emblem has a normal and an emissive overlay");
         java.util.function.BooleanSupplier lit = () -> {
             replica.loadWithComponents(rig.getUpdateTag(registries), registries);
             var snapshot = replica.getModelData().get(MachineVisualState.VARIABLES);
-            return VisualCondition.compile(lights.when(), snapshot).test(snapshot);
+            boolean powered = VisualCondition.compile(lights.when(), snapshot).test(snapshot);
+            for (var front : fronts)
+                require(VisualCondition.compile(front.when(), snapshot).test(snapshot) == (front.overlay().emissive() == powered),
+                    "The visible tree emblem matches the casing lights");
+            return powered;
         };
         rig.energy.setStored(100);
         require(!lit.getAsBoolean(), "A charged, idle rig has dark casing lights");
