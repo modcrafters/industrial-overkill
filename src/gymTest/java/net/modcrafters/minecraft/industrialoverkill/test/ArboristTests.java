@@ -1,0 +1,157 @@
+package net.modcrafters.minecraft.industrialoverkill.test;
+
+import static net.modcrafters.minecraft.industrialoverkill.test.AnimalGymTests.require;
+
+import java.util.Deque;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
+import net.modcrafters.minecraft.industrialoverkill.arborist.BirdRoute;
+import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
+import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+
+@GameTestHolder("industrial_overkill_agri")
+@PrefixGameTestTemplate(false)
+public final class ArboristTests {
+    @GameTest(template = "gym_empty")
+    public static void woodpeckerDetoursAroundCanopyAndSkipsSealedTargets(GameTestHelper h) {
+        var start = new BlockPos(0, 0, 1);
+        var target = new BlockPos(5, 0, 1);
+        var bounds = new AABB(0, 0, 0, 6, 1, 4);
+        var route = new BirdRoute(start, target, true, bounds);
+        Deque<BlockPos> steps = null;
+        while (!route.finished()) steps = route.advance((a, b) -> b.getX() != 2 || b.getZ() == 3, 2);
+        require(steps != null && steps.contains(new BlockPos(2, 0, 3)), "Must go around the tree through its only opening");
+        var previous = start;
+        for (var cell : steps) {
+            require(previous.distManhattan(cell) == 1, "No diagonal corner cutting");
+            previous = cell;
+        }
+        require(previous.distManhattan(target) == 1, "Work from an adjacent air cell");
+        route = new BirdRoute(start, target, true, bounds);
+        while (!route.finished()) require(route.advance((a, b) -> b.getX() != 2, 2) == null, "A sealed wall has no route");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void cuttingAndCollectingSlotsAreIndependentlyFiltered(GameTestHelper h) {
+        var rig = place(h);
+        var cut = rig.items.inventory("cutting_tools");
+        var collect = rig.items.inventory("collecting_tools");
+        var axe = new ItemStack(Items.IRON_AXE);
+        var shears = new ItemStack(Items.SHEARS);
+        require(!cut.isItemValid(0, axe) && !cut.isItemValid(1, shears), "No cutting closes both inputs");
+        mode(h, rig, "cutting_1");
+        require(cut.isItemValid(0, axe) && !cut.isItemValid(0, shears) && cut.isItemValid(1, shears),
+            "The cutting group separates the axe and leaf shears");
+        cut.setStackInSlot(1, shears.copy());
+        mode(h, rig, "cutting_0");
+        require(!cut.isItemValid(1, shears) && cut.extractItem(1, 1, false).is(Items.SHEARS), "Installed shears can be removed");
+        require(collect.isItemValid(0, new ItemStack(Items.BUCKET)) && !collect.isItemValid(0, shears)
+            && collect.isItemValid(1, shears) && !collect.isItemValid(1, axe), "Collecting tools remain independently filtered");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 220)
+    public static void birdPicksCocoaBeyondAnObstruction(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var dock = rig.getBlockPos().above();
+        var cocoa = dock.south(4);
+        level.setBlockAndUpdate(cocoa.east(), Blocks.JUNGLE_LOG.defaultBlockState());
+        level.setBlockAndUpdate(cocoa, Blocks.COCOA.defaultBlockState().setValue(CocoaBlock.FACING, Direction.EAST)
+            .setValue(CocoaBlock.AGE, 2));
+        var obstacle = dock.south(2);
+        level.setBlockAndUpdate(obstacle, Blocks.OAK_LOG.defaultBlockState());
+        rig.items.inventory("collecting_tools").setStackInSlot(1, new ItemStack(Items.SHEARS));
+        rig.energy.setStored(100);
+        var detour = new boolean[1];
+        h.onEachTick(() -> {
+            var flight = ArboristProcessor.from(rig);
+            var from = flight.bird(dock);
+            var next = flight.next(dock);
+            require(from.distManhattan(next) <= 1 && ArboristProcessor.open(level, from, next), "Every advertised hop is clear");
+            if (from.getZ() == obstacle.getZ() && !from.equals(obstacle)) detour[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(rig.items.inventory("output").getStackInSlot(0).getCount() == 3, "Waiting for three cocoa beans");
+            require(detour[0] && level.getBlockState(cocoa).getValue(CocoaBlock.AGE) == 0, "The bird went around the log and reset the pod");
+            require(rig.energy.stored() == 0 && rig.items.inventory("collecting_tools").getStackInSlot(1).getDamageValue() == 1,
+                "A successful pick uses 100 FE and one shears durability");
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 200)
+    public static void rootedBirchIsTappedOnceAndLastBucketRoutesToTank(GameTestHelper h) {
+        var rig = place(h);
+        var trunk = rig.getBlockPos().south(3);
+        var level = h.getLevel();
+        level.setBlockAndUpdate(trunk.below(), Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(trunk, Blocks.BIRCH_LOG.defaultBlockState());
+        rig.items.inventory("collecting_tools").setStackInSlot(0, new ItemStack(Items.BUCKET));
+        rig.energy.setStored(300);
+        h.runAtTickTime(160, () -> {
+            var fluid = rig.fluids.getFluidInTank(0);
+            require(fluid.is(FarmFluids.BIRCH_SAP.source) && fluid.getAmount() == 1000, "One tap fills the output tank");
+            require(rig.items.inventory("collecting_tools").getStackInSlot(0).is(Items.BUCKET)
+                && rig.energy.stored() == 200 && level.getBlockState(trunk).is(Blocks.BIRCH_LOG), "Keep the bucket and respect recovery");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 240)
+    public static void cuttingReplantsUsingAReservedSapling(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3);
+        level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+        for (int i = 0; i < 3; i++) level.setBlockAndUpdate(root.above(i), Blocks.OAK_LOG.defaultBlockState());
+        level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        mode(h, rig, "cutting_1");
+        var tools = rig.items.inventory("cutting_tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        // Supply the reserved seed after the tree has been selected, independent of the random leaf drop.
+        h.onEachTick(() -> {
+            var flight = ArboristProcessor.from(rig);
+            var dock = rig.getBlockPos().above();
+            if (!flight.next(dock).equals(dock) && level.getBlockState(root.above(3)).is(Blocks.OAK_LEAVES))
+                rig.items.inventory("seed_reserve").setStackInSlot(0, new ItemStack(Items.OAK_SAPLING));
+        });
+        rig.energy.setStored(400);
+        h.succeedWhen(() -> {
+            h.assertTrue(level.getBlockState(root).is(Blocks.OAK_SAPLING), "Waiting for the stump to be replanted");
+            require(rig.energy.stored() == 0 && rig.items.inventory("seed_reserve").getStackInSlot(0).isEmpty(),
+                "Four blocks were harvested and one seed was consumed");
+            require(tools.getStackInSlot(0).getDamageValue() == 3 && tools.getStackInSlot(1).getDamageValue() == 1,
+                "Use the axe on trunks and leaf shears on the crown");
+        });
+    }
+
+    private static DefinedMachineEntity place(GameTestHelper h) {
+        var pos = h.absolutePos(new BlockPos(3, 2, 2));
+        var block = BuiltInRegistries.BLOCK.get(FarmSupplies.id("arborist_rig"));
+        h.getLevel().setBlockAndUpdate(pos, block.defaultBlockState().setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH));
+        return (DefinedMachineEntity) h.getLevel().getBlockEntity(pos);
+    }
+
+    private static void mode(GameTestHelper h, DefinedMachineEntity rig, String id) {
+        var processor = rig.screenFeatures().findProcessor("arborist").orElseThrow();
+        require(processor.invoke(FarmSupplies.id("arborist_" + id), h.makeMockPlayer(GameType.SURVIVAL)).accepted(),
+            "The Rig accepts mode " + id);
+    }
+}

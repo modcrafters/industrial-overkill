@@ -43,8 +43,10 @@ public final class IndustrialOverkill {
         SOUNDS.register(bus);
         FarmSupplies.register(bus);
         AgriBrainScreen.register();
+        net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot.register();
         AgriFertilizerMigration.register();
         FarmFluids.register(bus);
+        bus.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::register);
         CourierOccupantLoot.register(bus);
         RanchAddons.register(bus);
         FarmRecipeBooks.register();

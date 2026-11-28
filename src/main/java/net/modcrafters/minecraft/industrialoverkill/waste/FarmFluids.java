@@ -25,6 +25,7 @@ public final class FarmFluids {
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(MOD_ID);
     private static final DeferredRegister.Items BUCKETS = DeferredRegister.createItems(MOD_ID);
 
+    public static final Family BIRCH_SAP = new Family("birch_sap", 0xffddb768);
     public static final Family SEWAGE = new Family("sewage", 0xff84623a);
     public static final Family FILTERED_SEWAGE = new Family("filtered_sewage", 0xff54aa99);
 

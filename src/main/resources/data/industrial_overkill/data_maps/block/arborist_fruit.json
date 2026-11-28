@@ -1,0 +1,16 @@
+{
+  "values": {
+    "minecraft:cocoa": {
+      "ripe": {
+        "age": "2"
+      },
+      "after": {
+        "age": "0"
+      },
+      "drop": {
+        "id": "minecraft:cocoa_beans",
+        "count": 3
+      }
+    }
+  }
+}

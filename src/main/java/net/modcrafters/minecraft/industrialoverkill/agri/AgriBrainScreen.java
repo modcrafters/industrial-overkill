@@ -29,10 +29,10 @@ public final class AgriBrainScreen {
                 .attribute("item", ScreenAttribute.required("xs:string")).group("slots").build());
     }
 
-    public static final class HintedSlot extends ItemSlotElement {
+    public static class HintedSlot extends ItemSlotElement {
         private final Item sample;
 
-        private HintedSlot(Common common, int index, Item sample) {
+        protected HintedSlot(Common common, int index, Item sample) {
             super(common, index, SlotKind.NORMAL, new Appearance(SlotSize.NORMAL, Optional.empty(), Optional.empty(),
                 ResourceLocation.parse("mmdlib:slot"), .25f));
             this.sample = sample;

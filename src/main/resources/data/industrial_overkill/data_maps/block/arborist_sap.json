@@ -1,0 +1,11 @@
+{
+  "values": {
+    "minecraft:birch_log": {
+      "fluid": {
+        "id": "industrial_overkill:birch_sap",
+        "amount": 1000
+      },
+      "cooldown_ticks": 6000
+    }
+  }
+}

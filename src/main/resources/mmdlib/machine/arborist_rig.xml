@@ -1,0 +1,72 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="industrial_overkill:base_powered_machine" name="Arborist Rig">
+  <appearance preset="model" model="industrial_overkill:block/arborist_rig"/>
+  <visualizers range-color="#69AB71" work-color="#D98140"/>
+  <feature id="upgrades" range-storage="upgrades"/>
+  <storage>
+    <items id="items">
+      <slot id="axe/0" role="input" limit="1" item-tag="minecraft:axes" filter-processor="arborist"/>
+      <slot id="leaf_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
+      <slot id="containers/0" role="input" filter-processor="arborist"/>
+      <slot id="fruit_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
+      <slots id="output" name="Tree Products" count="9" role="output"/>
+      <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="1" role="manual" automation="false"/>
+      <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="mmdlib:range_upgrades"/>
+    </items>
+    <fluids id="fluids">
+      <tank id="sap" name="Sap" capacity="10000" role="output"/>
+    </fluids>
+  </storage>
+  <groups>
+    <group id="cutting_tools" name="Cutting Tools" color="input.primary" storage="items" mode="input" members="axe/0 leaf_shears/0"/>
+    <group id="collecting_tools" name="Collecting Tools" color="input.secondary" storage="items" mode="input" members="containers/0 fruit_shears/0"/>
+  </groups>
+  <processor id="arborist" class="net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor"/>
+  <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">
+    <fill name="machine">
+      <hbox spacing="6" align="start">
+        <vbox spacing="2" align="center">
+          <inventory storage="cutting_tools" columns="1" spacing="2">
+            <io:cutting-slot id="arborist_axe" index="0" tooltip="arborist.axe"/>
+            <io:cutting-slot id="arborist_shears" index="1" tooltip="arborist.leaves"/>
+          </inventory>
+          <cycle-button id="cutting_mode" variable="$processors.arborist.cutting" tooltip="arborist.cutting">
+              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
+              <cycle-mode value="1" icon="industrial_overkill:planting_first_found" action="industrial_overkill:arborist_cutting_1" label="arborist.cutting.1"/>
+              <cycle-mode value="2" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_2" label="arborist.cutting.2"/>
+            </cycle-button>
+        </vbox>
+        <vbox spacing="2" align="center">
+          <inventory storage="collecting_tools" columns="2" spacing="2">
+            <io:hinted-slot id="arborist_bucket" index="0" item="minecraft:bucket" tooltip="arborist.container"/>
+            <io:hinted-slot id="arborist_picker" index="1" item="minecraft:shears" tooltip="arborist.picker"/>
+          </inventory>
+          <hbox spacing="2">
+            <cycle-button id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">
+              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_sap_0" label="arborist.sap.0"/>
+              <cycle-mode value="1" icon="industrial_overkill:arborist_sap" action="industrial_overkill:arborist_sap_1" label="arborist.sap.1"/>
+            </cycle-button>
+            <cycle-button id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
+              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_fruit_0" label="arborist.fruit.0"/>
+              <cycle-mode value="1" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_1" label="arborist.fruit.1"/>
+            </cycle-button>
+          </hbox>
+        </vbox>
+        <inventory storage="output" columns="3" spacing="2" slot-tooltip="arborist.output"/>
+      </hbox>
+    </fill>
+    <fill name="tanks">
+      <fluid-tank id="sap_tank" tank="0" orientation="vertical" length="3s" tooltip="arborist.tank"/>
+    </fill>
+    <fill name="upgrades">
+      <upgrades-drawer id="upgrades"><machine-upgrades storage="upgrades"/></upgrades-drawer>
+    </fill>
+    <fill name="inventory_controls">
+      <inventory-controls id="inventory_controls">
+        <processor-button id="toggle_0" processor-key="arborist"/>
+        <working-area-button id="working_area"/>
+      </inventory-controls>
+    </fill>
+  </screen>
+</machine>

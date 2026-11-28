@@ -18,17 +18,12 @@ import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.Cow;
 import net.minecraft.world.entity.animal.Sheep;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForgeMod;
-import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.FluidType;
-import net.neoforged.neoforge.fluids.FluidUtil;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
-import net.neoforged.neoforge.fluids.capability.IFluidHandlerItem;
 import net.modcrafters.minecraft.industrialoverkill.courier.CritterCourierProcessor;
 import zone.moddev.mc.lib.common.item.GearboxUpgradeItem;
 import zone.moddev.mc.lib.gui.runtime.ScreenHost;
@@ -41,7 +36,8 @@ import zone.moddev.mc.lib.machine.feature.WorkingArea;
 import zone.moddev.mc.lib.machine.ingredient.FluidAmount;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineInventory;
-import zone.moddev.mc.lib.machine.inventory.MachineTx;
+
+import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
 
 import static net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons.Socket.BREEDING;
 import static net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons.Socket.FEEDING;
@@ -81,7 +77,7 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
     public boolean acceptsItem(ProcessorMachine host, String member, ItemStack stack) {
         if (member.startsWith("food/")) return installed(host, BREEDING) || installed(host, FEEDING);
         return switch (member) {
-            case "containers/0" -> containerHandler(stack) != null;
+            case "containers/0" -> HarvestContainers.containerHandler(stack) != null;
             case "couriers/0" -> installed(host, PACKAGING) && CritterCourierProcessor.isEmptyCourier(stack);
             case "shears/0" -> installed(host, SHEARING);
             default -> false;
@@ -325,70 +321,13 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
     private static void milk(MachineInventory resources, Cow cow, long now) {
         if (!readyToMilk(cow, now)) return;
         try (var transaction = resources.begin()) {
-            if (!storeMilk(resources, transaction)
+            if (!HarvestContainers.store(resources, transaction, resources.items("tools"), RanchTool.BUCKET.slot,
+                "milk", new FluidAmount(NeoForgeMod.MILK, DataComponentPatch.EMPTY, FluidType.BUCKET_VOLUME))
                 || resources.energy("energy").consume(ENERGY_PER_ACTION, transaction) != ENERGY_PER_ACTION) return;
             transaction.commit();
         }
         cow.getPersistentData().putLong(NEXT_MILKING, now + MILK_COOLDOWN);
         cow.playSound(SoundEvents.COW_MILK, 1, 1);
-    }
-
-    private static boolean storeMilk(MachineInventory resources, MachineTx transaction) {
-        var tools = resources.items("tools");
-        int slotIndex = RanchTool.BUCKET.slot;
-        var tool = tools.peek(slotIndex);
-        var handler = containerHandler(tool);
-        var milk = new FluidStack(NeoForgeMod.MILK, FluidType.BUCKET_VOLUME);
-        if (tools.free(slotIndex) == 0 || handler == null || handler.fill(milk, FluidAction.SIMULATE) <= 0) return false;
-
-        var output = resources.items("output");
-        int remaining = milk.getAmount();
-        for (int slot = 0; slot < output.size() && remaining > 0; slot++) {
-            while (remaining > 0 && output.free(slot) > 0) {
-                var partial = containerHandler(output.peek(slot));
-                if (partial == null || !holdsMilk(partial)) break;
-                int filled = fillWithMilk(partial, milk, remaining);
-                if (filled == 0) break;
-                var result = partial.getContainer();
-                var taken = new long[output.size()];
-                taken[slot] = 1;
-                if (!output.fits(List.of(result), taken)) break;
-                if (output.extract(slot, 1, transaction) != 1
-                    || output.insert(result, transaction) != result.getCount()) return false;
-                remaining -= filled;
-            }
-        }
-
-        boolean reusableBucket = tool.is(Items.BUCKET);
-        while (remaining > 0 && handler != null && tools.free(slotIndex) > (reusableBucket ? 1 : 0)) {
-            int filled = fillWithMilk(handler, milk, remaining);
-            var result = handler.getContainer();
-            if (filled == 0 || !output.fits(List.of(result))) break;
-            if (tools.extract(slotIndex, 1, transaction) != 1
-                || output.insert(result, transaction) != result.getCount()) return false;
-            remaining -= filled;
-            if (remaining > 0) handler = containerHandler(tools.peek(slotIndex));
-        }
-        if (remaining == 0) return true;
-        // Keep one empty vanilla bucket to route milk that could not go into items.
-        return reusableBucket && resources.fluids("milk").insert(
-            new FluidAmount(NeoForgeMod.MILK, DataComponentPatch.EMPTY, remaining), transaction) == remaining;
-    }
-
-    private static IFluidHandlerItem containerHandler(ItemStack stack) {
-        return stack.isEmpty() ? null : FluidUtil.getFluidHandler(stack.copyWithCount(1)).orElse(null);
-    }
-
-    private static boolean holdsMilk(IFluidHandlerItem handler) {
-        for (int tank = 0; tank < handler.getTanks(); tank++) {
-            if (handler.getFluidInTank(tank).is(NeoForgeMod.MILK)) return true;
-        }
-        return false;
-    }
-
-    private static int fillWithMilk(IFluidHandlerItem handler, FluidStack milk, int amount) {
-        int filled = handler.fill(milk.copyWithAmount(amount), FluidAction.EXECUTE);
-        return filled > 0 && filled <= amount && !handler.getContainer().isEmpty() ? filled : 0;
     }
 
     private static boolean shear(MachineInventory resources, ServerLevel level, Sheep sheep, ItemStack shears) {
