@@ -291,20 +291,21 @@ public final class GymClientSmoke {
                     if (model == mc.getModelManager().getMissingModel() || quads.size() != 12)
                         throw new AssertionError("Work lamps must bake a lens on each side: " + name);
                 }
-                var poweredSides = mc.getModelManager()
+                var poweredCasing = mc.getModelManager()
                     .getModel(net.minecraft.client.resources.model.ModelResourceLocation
-                        .standalone(AnimalGym.id("block/machine/generator_powered_sides")));
-                var poweredQuads = poweredSides.getQuads(null, null,
+                        .standalone(AnimalGym.id("block/gym_powered_casing")));
+                var poweredQuads = poweredCasing.getQuads(null, null,
                     net.minecraft.util.RandomSource.create(42));
                 var poweredTexture = AnimalGym.id("block/generator/_base/side_powered");
-                if (poweredSides == mc.getModelManager().getMissingModel()
-                    || poweredQuads.size() != 4 || poweredQuads.stream().anyMatch(quad ->
-                        !quad.getSprite().contents().name().equals(poweredTexture)))
-                    throw new AssertionError(
-                        "Controller overlay must bake four generator light faces");
+                var lidTexture = AnimalGym.id("block/generator/gym/top_powered");
+                if (poweredQuads.size() != 5 || poweredQuads.stream().map(q -> q.getDirection()).distinct().count() != 5)
+                    throw new AssertionError("Controller overlay must bake four sides and a lid");
                 for (var quad : poweredQuads) {
                     var face = quad.getDirection();
-                    int axis = face.getAxis() == Direction.Axis.X ? 0 : 2;
+                    if (face == Direction.DOWN || !quad.getSprite().contents().name()
+                        .equals(face == Direction.UP ? lidTexture : poweredTexture))
+                        throw new AssertionError("Unexpected controller overlay on " + face);
+                    int axis = face.getAxis().choose(0, 1, 2);
                     float plane = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
                     for (int vertex = 0; vertex < 4; vertex++) {
                         int offset = vertex * IQuadTransformer.STRIDE + IQuadTransformer.POSITION;
@@ -539,6 +540,12 @@ public final class GymClientSmoke {
             if (textures.contains(fire) != lit || textures.contains(workingFront) != lit
                 || textures.contains(idleFront) == lit)
                 throw new AssertionError("Unexpected generator front textures for lit=" + lit + ": " + textures);
+            var lid = AnimalGym.id("block/generator/_base/top_powered");
+            boolean hasLidLights = mc.getBlockRenderer().getBlockModel(state)
+                .getQuads(state, Direction.UP, RandomSource.create(42), ModelData.EMPTY, RenderType.cutout())
+                .stream().anyMatch(quad -> quad.getSprite().contents().name().equals(lid));
+            if (hasLidLights != lit)
+                throw new AssertionError("Unexpected generator lid lighting for lit=" + lit);
         }
     }
 

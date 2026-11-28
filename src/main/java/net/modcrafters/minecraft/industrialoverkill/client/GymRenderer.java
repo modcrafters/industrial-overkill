@@ -31,8 +31,8 @@ public final class GymRenderer implements BlockEntityRenderer<AnimalGymEntity> {
         .id("block/gym_belt");
     private static final net.minecraft.resources.ResourceLocation CORD_TEXTURE = AnimalGym
         .id("block/gym_gold");
-    static final ModelResourceLocation POWERED_SIDES = ModelResourceLocation
-        .standalone(AnimalGym.id("block/machine/generator_powered_sides"));
+    static final ModelResourceLocation POWERED_CASING = ModelResourceLocation
+        .standalone(AnimalGym.id("block/gym_powered_casing"));
     static final ModelResourceLocation POWERED_DISPLAY = ModelResourceLocation
         .standalone(AnimalGym.id("block/gym_front_display"));
     static final ModelResourceLocation[] EFFORT_LIGHTS = java.util.stream.IntStream.rangeClosed(1, 3)
@@ -118,11 +118,11 @@ public final class GymRenderer implements BlockEntityRenderer<AnimalGymEntity> {
             pose.popPose();
             return;
         }
-        var poweredSides = mc.getModelManager().getModel(POWERED_SIDES);
+        var poweredCasing = mc.getModelManager().getModel(POWERED_CASING);
         var poweredDisplay = mc.getModelManager().getModel(POWERED_DISPLAY);
         var poweredVertices = buffers.getBuffer(POWERED_RENDER_TYPE);
         mc.getBlockRenderer().getModelRenderer().renderModel(pose.last(), poweredVertices,
-            null, poweredSides, 1, 1, 1, LightTexture.FULL_BRIGHT, overlay, ModelData.EMPTY, null);
+            null, poweredCasing, 1, 1, 1, LightTexture.FULL_BRIGHT, overlay, ModelData.EMPTY, null);
         mc.getBlockRenderer().getModelRenderer().renderModel(pose.last(), poweredVertices,
             null, poweredDisplay, 1, 1, 1,
             LightTexture.FULL_BRIGHT, overlay, ModelData.EMPTY, null);

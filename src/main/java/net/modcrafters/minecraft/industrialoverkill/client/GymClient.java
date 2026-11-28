@@ -84,7 +84,7 @@ public final class GymClient {
     }
     @SubscribeEvent
     public static void models(ModelEvent.RegisterAdditional event) {
-        event.register(GymRenderer.POWERED_SIDES);
+        event.register(GymRenderer.POWERED_CASING);
         event.register(GymRenderer.POWERED_DISPLAY);
         for (var model : GymRenderer.EFFORT_LIGHTS)
             event.register(model);
