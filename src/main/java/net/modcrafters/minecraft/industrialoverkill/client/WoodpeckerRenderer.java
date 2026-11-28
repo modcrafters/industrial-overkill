@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import java.util.List;
+import java.util.WeakHashMap;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -9,6 +11,8 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.ModelResourceLocation;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
@@ -20,6 +24,7 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
 import net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot;
+import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
 import zone.moddev.mc.lib.gui.client.ElementRenderers;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
@@ -30,6 +35,29 @@ import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMachineEntity> {
     private static final ModelResourceLocation BIRD = ModelResourceLocation.standalone(FarmSupplies.id("block/mechanical_woodpecker"));
     private static final ModelResourceLocation WING = ModelResourceLocation.standalone(FarmSupplies.id("block/woodpecker_wing"));
+    private final WeakHashMap<DefinedMachineEntity, Attitude> attitudes = new WeakHashMap<>();
+
+    private static final class Attitude {
+        private float yaw, pitch;
+        private double lastFrame;
+
+        Attitude(float yaw, double time) {
+            this.yaw = yaw;
+            lastFrame = time;
+        }
+
+        void turn(Vec3 direction, double time) {
+            float ticks = (float)Math.max(0, time - lastFrame);
+            lastFrame = time;
+            double horizontal = direction.horizontalDistance();
+            if (horizontal > .001) {
+                float desired = (float)Math.toDegrees(Math.atan2(direction.x, direction.z));
+                yaw = Mth.approachDegrees(yaw, desired, 28 * ticks);
+            }
+            float desired = (float)-Math.toDegrees(Math.atan2(direction.y, horizontal));
+            pitch = Mth.approach(pitch, Math.clamp(desired, -45, 45), 16 * ticks);
+        }
+    }
 
     @SubscribeEvent
     public static void screen(FMLClientSetupEvent event) {
@@ -63,30 +91,45 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         if (level == null) return;
         var dock = rig.getBlockPos().above();
         var flight = ArboristProcessor.from(rig);
-        var from = flight.bird(dock);
-        var to = flight.next(dock);
-        if (!ArboristProcessor.open(level, from, from)) return;
-        if (!ArboristProcessor.open(level, from, to)) to = from;
         double time = level.getGameTime() + partial;
-        double progress = Math.clamp((time - flight.departure()) / ArboristProcessor.HOP_TICKS, 0, 1);
-        var center = Vec3.atCenterOf(from).lerp(Vec3.atCenterOf(to), progress);
+        var from = flight.bird(dock).subtract(dock);
+        var to = flight.next(dock).subtract(dock);
+        var path = flight.flightPath();
+        if (path.size() < 3 || !(path.get(1).equals(from) && path.get(2).equals(to)
+            || from.equals(to) && path.get(2).equals(from))) {
+            // Old saves, cancelled hops, and a freshly placed rig have no usable preview.
+            path = List.of(from, from, to);
+        }
+        boolean stopped = switch (flight.executionStatus()) {
+            case HELD, PAUSED -> true;
+            default -> from.equals(to);
+        };
+        int last = stopped ? 2 : path.size() - 1;
+        var motion = WoodpeckerFlight.sample(path, last, time - flight.departure(),
+            (a, b) -> ArboristProcessor.open(level, dock.offset(a), dock.offset(b)));
+        var center = motion.center().add(Vec3.atLowerCornerOf(dock));
+        var cell = BlockPos.containing(center);
+        if (!level.hasChunkAt(cell) || !level.isEmptyBlock(cell) || !level.noCollision(null, new AABB(center, center).inflate(.34))) return;
         var local = center.subtract(Vec3.atLowerCornerOf(rig.getBlockPos()));
-        boolean flying = !to.equals(dock) || !from.equals(dock);
-        var heading = flying ? flight.heading() : rig.facing().getOpposite();
-        var lightAtBird = LevelRenderer.getLightColor(level, net.minecraft.core.BlockPos.containing(center));
+        float lift = (float)Math.min(1, center.distanceTo(Vec3.atCenterOf(dock)) * 2);
+        var heading = lift > .001 ? flight.heading() : rig.facing().getOpposite();
+        var direction = motion.velocity().lengthSqr() > .0001 ? motion.velocity() : Vec3.atLowerCornerOf(heading.getNormal());
+        var attitude = attitudes.computeIfAbsent(rig, key -> new Attitude(-rig.facing().getOpposite().toYRot(), time));
+        attitude.turn(direction, time);
+        var lightAtBird = LevelRenderer.getLightColor(level, cell);
         pose.pushPose();
         pose.translate(local.x, local.y, local.z);
-        pose.mulPose(Axis.YP.rotationDegrees(heading.getAxis().isVertical() ? -rig.facing().toYRot() : -heading.toYRot()));
+        pose.mulPose(Axis.YP.rotationDegrees(attitude.yaw));
         double peck = (time - flight.peck()) / ArboristProcessor.HOP_TICKS;
         float nod = peck >= 0 && peck < 1 ? (float)Math.sin(peck * Math.PI) * 18 : 0;
-        pose.mulPose(Axis.XP.rotationDegrees(-heading.getStepY() * 55 + nod));
+        pose.mulPose(Axis.XP.rotationDegrees(attitude.pitch + nod));
         pose.scale(.6f, .6f, .6f);
         pose.translate(-.5, -.5, -.5);
         draw(BIRD, pose, buffers, lightAtBird, overlay);
         for (int side : new int[]{-1, 1}) {
             pose.pushPose();
             pose.translate((8 + side * 3) / 16d, 9 / 16d, 7 / 16d);
-            pose.mulPose(Axis.ZP.rotationDegrees(side * (flying ? 45 + 40 * (float)Math.sin(time * 1.4) : 0)));
+            pose.mulPose(Axis.ZP.rotationDegrees(side * lift * (45 + 40 * (float)Math.sin(time * 1.4))));
             pose.scale(side, 1, 1);
             draw(WING, pose, buffers, lightAtBird, overlay);
             pose.popPose();
@@ -105,6 +148,8 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
     public AABB getRenderBoundingBox(DefinedMachineEntity rig) {
         var dock = rig.getBlockPos().above();
         var flight = ArboristProcessor.from(rig);
-        return new AABB(rig.getBlockPos()).minmax(new AABB(flight.bird(dock))).minmax(new AABB(flight.next(dock)));
+        var bounds = new AABB(rig.getBlockPos()).minmax(new AABB(flight.bird(dock))).minmax(new AABB(flight.next(dock)));
+        for (var cell : flight.flightPath()) bounds = bounds.minmax(new AABB(dock.offset(cell)));
+        return bounds;
     }
 }

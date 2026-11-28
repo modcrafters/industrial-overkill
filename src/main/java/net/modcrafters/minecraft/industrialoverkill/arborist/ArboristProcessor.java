@@ -26,6 +26,8 @@ import zone.moddev.mc.lib.machine.feature.Processors;
 import zone.moddev.mc.lib.machine.feature.StorageAdmission;
 import zone.moddev.mc.lib.machine.feature.StoredProcessor;
 import zone.moddev.mc.lib.machine.feature.WorkingArea;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.neoforge.FeatureSync;
 
 public final class ArboristProcessor extends StoredProcessor implements StorageAdmission, WorkingArea.Provider {
     public static final int HOP_TICKS = 4;
@@ -37,6 +39,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     // Positions for the renderer are relative to the open cell above the rig.
     private final ProcessorState.Key<BlockPos> bird = position("bird", true);
     private final ProcessorState.Key<BlockPos> next = position("next", true);
+    // Incoming cell, departure cell, then four hops (16 ticks, covering the 10-tick feature sync).
+    private final ProcessorState.Key<List<BlockPos>> flightPath = variables.value("flight_path", BlockPos.CODEC.listOf(),
+        List.<BlockPos>of(), List::copyOf).synced().define();
     private final ProcessorState.Key<Long> departure = variables.value("departure", Codec.LONG, 0L, UnaryOperator.identity()).synced().define();
     private final ProcessorState.Key<Integer> heading = variables.integer("heading", 0, 5, Direction.SOUTH.get3DDataValue()).synced().define();
     private final ProcessorState.Key<Long> peck = variables.value("peck", Codec.LONG, -100L, UnaryOperator.identity()).synced().define();
@@ -89,6 +94,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
 
     public BlockPos bird(BlockPos dock) { return dock.offset(variables.get(bird)); }
     public BlockPos next(BlockPos dock) { return dock.offset(variables.get(next)); }
+    public List<BlockPos> flightPath() { return variables.get(flightPath); }
     public Direction heading() { return Direction.from3DDataValue(variables.get(heading)); }
     public long peck() { return variables.get(peck); }
     public long departure() { return variables.get(departure); }
@@ -125,11 +131,13 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         lastTick = time;
         var dock = host.position().above();
         var at = bird(dock);
+        var incoming = at;
         var to = next(dock);
         if (!at.equals(to)) {
             if (!open(level, at, to)) {
                 state.set(next, at.subtract(dock));
                 resetRoute();
+                syncFlight(host);
             } else {
                 if (time - departure() < HOP_TICKS) return ProcessState.RUNNING;
                 state.set(bird, to.subtract(dock));
@@ -142,7 +150,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         if (state.get(cutting) != 1 || state.get(tree).isEmpty()) ArboristHarvest.releaseSeed(host.resources());
         boolean powered = host.resources().energy("energy").stored() >= ACTION_FE;
         if (target != null && target.job != Job.RETURN && (!powered || !bounds.contains(Vec3.atCenterOf(target.pos))
-            || !enabled(host, target.job))) resetRoute();
+            || !enabled(host, target.job))) {
+            resetRoute();
+            syncFlight(host);
+        }
         if (target == null) {
             if (time % 100 == 0) retryAfter.values().removeIf(expiry -> expiry <= time);
             if (powered) target = findWork(level, host, area, facing, bounds);
@@ -153,7 +164,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             defer(level);
             return ProcessState.IDLE;
         }
-        if (route == null) {
+        boolean newRoute = route == null;
+        if (newRoute) {
             if (search == null) {
                 var flightBounds = bounds.minmax(new AABB(dock)).minmax(new AABB(at)).inflate(2);
                 search = new BirdRoute(at, target.pos, target.job != Job.RETURN, flightBounds);
@@ -166,11 +178,25 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         }
         if (!route.isEmpty()) {
             var step = route.removeFirst();
-            if (!open(level, at, step)) { search = null; route = null; }
+            if (!open(level, at, step)) {
+                search = null;
+                route = null;
+                syncFlight(host);
+            }
             else {
                 look(at, step);
                 state.set(next, step.subtract(dock));
+                var path = new ArrayList<BlockPos>(6);
+                path.add(incoming.subtract(dock));
+                path.add(at.subtract(dock));
+                path.add(step.subtract(dock));
+                for (var upcoming : route) {
+                    if (path.size() == 6) break;
+                    path.add(upcoming.subtract(dock));
+                }
+                state.set(flightPath, List.copyOf(path));
                 state.set(departure, time);
+                if (newRoute) syncFlight(host);
             }
             return ProcessState.RUNNING;
         }
@@ -179,6 +205,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
                 pecking = true;
                 look(at, target.pos);
                 state.set(peck, time);
+                syncFlight(host);
                 return ProcessState.RUNNING;
             }
             if (time - peck() < HOP_TICKS) return ProcessState.RUNNING;
@@ -210,6 +237,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     }
 
     private void resetRoute() { target = null; route = null; search = null; pecking = false; }
+    private static void syncFlight(ProcessorMachine host) {
+        if (host instanceof DefinedMachineEntity rig) FeatureSync.send(rig);
+    }
     private void defer(ServerLevel level) {
         retryAfter.put(target, level.getGameTime() + 100);
         resetRoute();

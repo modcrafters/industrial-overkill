@@ -3,6 +3,7 @@ package net.modcrafters.minecraft.industrialoverkill.test;
 import static net.modcrafters.minecraft.industrialoverkill.test.AnimalGymTests.require;
 
 import java.util.Deque;
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -16,10 +17,12 @@ import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
 import net.modcrafters.minecraft.industrialoverkill.arborist.BirdRoute;
+import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
@@ -27,6 +30,38 @@ import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 @GameTestHolder("industrial_overkill_agri")
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty")
+    public static void woodpeckerFliesContinuouslyBetweenSnapshots(GameTestHelper h) {
+        var dock = BlockPos.ZERO;
+        var turn = dock.east();
+        var rise = turn.south();
+        var end = rise.above();
+        var path = List.of(dock, dock, turn, rise, end);
+        var updated = List.of(turn, rise, end);
+        var last = Vec3.atCenterOf(dock);
+        for (int frame = 0; frame <= 64; frame++) {
+            double ticks = frame / 4d;
+            var motion = WoodpeckerFlight.sample(path, 4, ticks, (a, b) -> true);
+            require(last.distanceTo(motion.center()) <= .25 / ArboristProcessor.HOP_TICKS + 1e-8,
+                "No frame jumps or speed spikes at a waypoint");
+            if (ticks >= 8) {
+                var newer = WoodpeckerFlight.sample(updated, 2, ticks - 8, (a, b) -> true);
+                require(motion.center().distanceToSqr(newer.center()) < 1e-10
+                    && motion.velocity().distanceToSqr(newer.velocity()) < 1e-10,
+                    "Receiving the next snapshot preserves both position and heading");
+            }
+            last = motion.center();
+        }
+        var corner = WoodpeckerFlight.sample(path, 4, 6, (a, b) -> true);
+        require(corner.velocity().x > 0 && corner.velocity().z > 0
+            && BlockPos.containing(corner.center()).equals(turn), "Round the bend inside the open corner cell");
+        require(last.equals(Vec3.atCenterOf(end)), "Settle at the actual terminal waypoint");
+        var blocked = WoodpeckerFlight.sample(path, 4, 16, (a, b) -> !b.equals(rise));
+        require(blocked.center().equals(Vec3.atCenterOf(turn)) && blocked.velocity().equals(Vec3.ZERO),
+            "A new obstruction stops preview flight before the blocked hop");
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty")
     public static void woodpeckerDetoursAroundCanopyAndSkipsSealedTargets(GameTestHelper h) {
         var start = new BlockPos(0, 0, 1);
