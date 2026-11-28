@@ -21,6 +21,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -41,6 +42,78 @@ import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 @EventBusSubscriber(modid = "industrial_overkill", bus = EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty", timeoutTicks = 4000)
+    public static void hiveCareAlternatesAndFallsBackWhenOutputIsFull(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var hive = rig.getBlockPos().south(2);
+        var full = Blocks.BEEHIVE.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL, 5);
+        level.setBlockAndUpdate(hive, full);
+        var originalHive = level.getBlockEntity(hive);
+        var tools = rig.items.inventory("collecting_tools");
+        require(!tools.insertItem(2, new ItemStack(Items.STICK), false).isEmpty(), "Only glass bottles enter the hive bottle slot");
+        tools.insertItem(2, new ItemStack(Items.GLASS_BOTTLE, 4), false);
+        tools.insertItem(1, new ItemStack(Items.SHEARS), false);
+        var output = rig.items.inventory("output");
+        rig.energy.setStored(600);
+        level.setBlockAndUpdate(hive.below(), Blocks.CAMPFIRE.defaultBlockState());
+        h.runAtTickTime(160, () -> {
+            require(rig.energy.stored() == 600 && level.getBlockState(hive) == full, "Hive Care defaults to Off");
+            level.removeBlock(hive.below(), false);
+            mode(h, rig, "hive_3");
+        });
+        h.runAtTickTime(700, () -> {
+            require(rig.energy.stored() == 600 && level.getBlockState(hive) == full, "Both waits for smoke");
+            level.setBlockAndUpdate(hive.below(), Blocks.CAMPFIRE.defaultBlockState());
+        });
+        int[] harvests = {0};
+        h.onEachTick(() -> {
+            if (level.getBlockState(hive).getValue(BeehiveBlock.HONEY_LEVEL) != 0) return;
+            int turn = ++harvests[0];
+            boolean bottle = turn == 1 || turn == 4 || turn == 6;
+            var result = output.getStackInSlot(0);
+            require(result.is(bottle ? Items.HONEY_BOTTLE : Items.HONEYCOMB)
+                && result.getCount() == (turn == 3 ? 64 : bottle ? 1 : 3), "Correct product for harvest " + turn);
+            require(level.getBlockEntity(hive) == originalHive && rig.energy.stored() == 600 - 100 * turn,
+                "Keep the hive and charge once per harvest");
+            for (int i = 0; i < output.getSlots(); i++) output.setStackInSlot(i, ItemStack.EMPTY);
+            if (turn == 2) {
+                // Bottles are preferred next, but only three comb can fit.
+                output.setStackInSlot(0, new ItemStack(Items.HONEYCOMB, 61));
+                for (int i = 1; i < output.getSlots(); i++) output.setStackInSlot(i, new ItemStack(Items.STONE, 64));
+            }
+            if (turn == 4) mode(h, rig, "hive_2");
+            if (turn == 5) mode(h, rig, "hive_1");
+            if (turn == 6) {
+                require(tools.getStackInSlot(1).getDamageValue() == 3 && tools.getStackInSlot(2).getCount() == 1,
+                    "Use one bottle or one shears durability per harvest");
+                h.succeed();
+            } else level.setBlockAndUpdate(hive, full);
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 500)
+    public static void harvestsSmokedNestOnOverhangingBranch(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3).east(3);
+        growOak(level, root);
+        var branch = root.above(2).east();
+        level.setBlockAndUpdate(branch, Blocks.OAK_LOG.defaultBlockState());
+        var nest = branch.east();
+        level.setBlockAndUpdate(nest, Blocks.BEE_NEST.defaultBlockState().setValue(BeehiveBlock.HONEY_LEVEL, 5));
+        level.setBlockAndUpdate(nest.below(2), Blocks.CAMPFIRE.defaultBlockState());
+        rig.items.inventory("collecting_tools").insertItem(1, new ItemStack(Items.SHEARS), false);
+        mode(h, rig, "hive_3");
+        rig.energy.setStored(100);
+        h.succeedWhen(() -> {
+            var comb = rig.items.inventory("output").getStackInSlot(0);
+            h.assertTrue(comb.is(Items.HONEYCOMB) && comb.getCount() == 3, "Both uses collecting shears when bottles are missing");
+            require(level.getBlockState(nest).getValue(BeehiveBlock.HONEY_LEVEL) == 0 && rig.energy.stored() == 0,
+                "Reach the branch nest outside the work area");
+        });
+    }
+
     @GameTest(template = "gym_empty")
     public static void preservesNineOldArboristOutputStacks(GameTestHelper h) {
         var rig = place(h);

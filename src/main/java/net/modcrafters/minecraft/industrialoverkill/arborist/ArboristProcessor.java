@@ -16,11 +16,13 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainProcessor;
+import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristHarvest.HiveProduct;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorAction;
@@ -44,6 +46,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<Integer> cutting = mode("cutting", 2, 0);
     private final ProcessorState.Key<Integer> fruit = mode("fruit", 1, 1);
     private final ProcessorState.Key<Integer> sap = mode("sap", 1, 1);
+    private final ProcessorState.Key<Integer> hive = mode("hive", 3, 0);
+    private final ProcessorState.Key<Boolean> combNext = variables.define("hive_comb_next", Codec.BOOL, false);
     private final Map<ResourceLocation, ProcessorAction> actions = new HashMap<>();
     // Positions for the renderer are relative to the open cell above the rig.
     private final ProcessorState.Key<BlockPos> bird = position("bird", true);
@@ -77,7 +81,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<Integer> scanRadius = variables.integer("scan_radius", 0, 128, 0).synced().define();
     private final ProcessorState.Key<Integer> scanWork = variables.integer("scan_work", 0, SCAN_UNITS_PER_CELL - 1, 0).define();
 
-    private enum Job { CUT, PICK, TAP, RETURN }
+    private enum Job { CUT, PICK, TAP, HIVE, RETURN }
     private record Target(Job job, BlockPos pos) {}
     private Target target;
     private BirdRoute search;
@@ -92,6 +96,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         choices("cutting", cutting, 3);
         choices("fruit", fruit, 2);
         choices("sap", sap, 2);
+        choices("hive", hive, 4);
     }
 
     private ProcessorState.Key<Integer> mode(String name, int max, int initial) {
@@ -149,6 +154,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case "axe/0", "leaf_shears/0" -> variables.get(cutting) != 0;
             case "containers/0" -> HarvestContainers.containerHandler(stack) != null;
             case "fruit_shears/0" -> true;
+            case "bottles/0" -> stack.is(Items.GLASS_BOTTLE);
             case "saplings/0", "saplings/1", "saplings/2" -> TreeProducts.isSapling(stack);
             default -> false;
         };
@@ -320,8 +326,18 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case CUT -> variables.get(cutting) != 0 && inventory.items("cutting_tools").free(0) > 0;
             case PICK -> variables.get(cutting) == 0 && variables.get(fruit) != 0 && inventory.items("collecting_tools").free(1) > 0;
             case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("collecting_tools").free(0) > 0;
+            case HIVE -> variables.get(cutting) == 0 && hiveProduct(host) != null;
             case RETURN -> true;
         };
+    }
+
+    private HiveProduct hiveProduct(ProcessorMachine host) {
+        int mode = variables.get(hive);
+        if (mode == 0) return null;
+        var first = mode == 2 || mode == 3 && variables.get(combNext) ? HiveProduct.COMB : HiveProduct.BOTTLE;
+        if (first.available(host.resources())) return first;
+        var other = first == HiveProduct.BOTTLE ? HiveProduct.COMB : HiveProduct.BOTTLE;
+        return mode == 3 && other.available(host.resources()) ? other : null;
     }
 
     private boolean rootInRange(Target job, AABB bounds) {
@@ -386,7 +402,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         var pos = area.snakeBlockAt(host.position(), facing, index);
         if (!level.hasChunkAt(pos)) return;
         boolean cut = enabled(host, Job.CUT), tap = enabled(host, Job.TAP), pick = enabled(host, Job.PICK);
-        if (!cut && !tap && !pick) return;
+        boolean tendHives = enabled(host, Job.HIVE);
+        if (!cut && !tap && !pick && !tendHives) return;
         for (int y = 0; y < area.height(); y++) {
             var cell = pos.above(y);
             if (level.isOutsideBuildHeight(cell)) continue;
@@ -398,9 +415,17 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
                 var kinds = TreeProducts.forLog(state);
                 if (!kinds.isEmpty() && selectCut(level, cell, kinds)) return;
             } else {
+                if (tendHives && TreeVisit.readyHive(level, cell, state)) {
+                    var candidate = available(level, Job.HIVE, cell);
+                    if (candidate != null) {
+                        visitRoot = cell;
+                        collection.addLast(candidate);
+                        return;
+                    }
+                }
                 var stump = TreeVisit.collectingRoot(level, cell, state);
                 if (stump != null && bounds.contains(Vec3.atCenterOf(stump))) {
-                    selectProducts(level, stump, tap, pick);
+                    selectProducts(level, stump, tap, pick, tendHives);
                     if (!collection.isEmpty()) return;
                 }
             }
@@ -439,7 +464,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         return true;
     }
 
-    private void selectProducts(ServerLevel level, BlockPos stump, boolean tap, boolean pick) {
+    private void selectProducts(ServerLevel level, BlockPos stump, boolean tap, boolean pick, boolean tendHives) {
         var visit = TreeVisit.inspect(level, stump);
         visitRoot = stump;
         if (tap && SapCooldowns.in(level).ready(stump, level.getGameTime())) {
@@ -450,6 +475,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         }
         if (pick) for (var pod : visit.fruits()) {
             var candidate = available(level, Job.PICK, pod);
+            if (candidate != null) collection.addLast(candidate);
+        }
+        if (tendHives) for (var pos : TreeVisit.attachedHives(level, stump)) {
+            var candidate = available(level, Job.HIVE, pos);
             if (candidate != null) collection.addLast(candidate);
         }
     }
@@ -534,6 +563,14 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             }
             case CUT -> {
                 return cutFromTrunk(level, host, bounds);
+            }
+            case HIVE -> {
+                if (visitRoot == null || !level.hasChunkAt(visitRoot)
+                    || !pos.equals(visitRoot) && !TreeVisit.attachedHives(level, visitRoot).contains(pos)) return false;
+                var product = hiveProduct(host);
+                if (product == null || !ArboristHarvest.harvestHive(level, host, pos, product)) return false;
+                if (variables.get(hive) == 3) variables.set(combNext, product == HiveProduct.BOTTLE);
+                return true;
             }
             default -> { return false; }
         }

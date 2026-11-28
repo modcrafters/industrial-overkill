@@ -2,11 +2,15 @@ package net.modcrafters.minecraft.industrialoverkill.arborist;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashSet;
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CocoaBlock;
+import net.minecraft.world.level.block.BeehiveBlock;
+import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** A collecting visit follows one vertical trunk and the products attached to it. */
@@ -66,5 +70,24 @@ record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
     static boolean ripe(BlockState state) {
         var rule = state.getBlockHolder().getData(TreeProducts.FRUIT);
         return rule != null && rule.pick(state) != null;
+    }
+
+    static boolean readyHive(Level level, BlockPos pos, BlockState state) {
+        return state.getBlock() instanceof BeehiveBlock && state.getValue(BeehiveBlock.HONEY_LEVEL) == BeehiveBlock.MAX_HONEY_LEVELS
+            && CampfireBlock.isSmokeyPos(level, pos);
+    }
+
+    static Set<BlockPos> attachedHives(Level level, BlockPos root) {
+        var hives = new LinkedHashSet<BlockPos>();
+        for (var kind : TreeProducts.forLog(level.getBlockState(root))) {
+            var plan = kind.plan(level, root);
+            for (var log : plan.blocks().subList(plan.leaves(), plan.blocks().size())) {
+                for (var face : Direction.values()) {
+                    var pos = log.relative(face);
+                    if (level.hasChunkAt(pos) && readyHive(level, pos, level.getBlockState(pos))) hives.add(pos);
+                }
+            }
+        }
+        return hives;
     }
 }

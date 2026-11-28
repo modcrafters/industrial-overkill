@@ -4,17 +4,24 @@ import java.util.List;
 import java.util.UUID;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
+import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
@@ -24,6 +31,55 @@ import zone.moddev.mc.lib.machine.inventory.MachineTx;
 
 final class ArboristHarvest {
     private static final GameProfile PROFILE = new GameProfile(UUID.fromString("8aaa4289-b909-44ce-952c-615307d65865"), "[Arborist Rig]");
+
+    enum HiveProduct {
+        BOTTLE(2, new ItemStack(Items.HONEY_BOTTLE)), COMB(1, new ItemStack(Items.HONEYCOMB, 3));
+
+        final int slot;
+        final ItemStack drop;
+        HiveProduct(int slot, ItemStack drop) { this.slot = slot; this.drop = drop; }
+
+        boolean available(MachineInventory inventory) {
+            var tools = inventory.items("collecting_tools");
+            var tool = tools.peek(slot);
+            return tools.free(slot) > 0 && (this == BOTTLE ? tool.is(Items.GLASS_BOTTLE) : tool.canPerformAction(ItemAbilities.SHEARS_HARVEST))
+                && inventory.items("output").fits(List.of(drop));
+        }
+    }
+
+    static boolean harvestHive(ServerLevel level, ProcessorMachine host, BlockPos pos, HiveProduct product) {
+        var state = level.getBlockState(pos);
+        var inventory = host.resources();
+        var player = FakePlayerFactory.get(level, PROFILE);
+        if (!TreeVisit.readyHive(level, pos, state) || !product.available(inventory) || level.captureBlockSnapshots
+            || level.restoringBlockSnapshots || !level.getWorldBorder().isWithinBounds(pos)
+            || !player.mayBuild() || !level.mayInteract(player, pos)) return false;
+        var tools = inventory.items("collecting_tools");
+        var tool = tools.peek(product.slot);
+        var hand = player.getMainHandItem();
+        var before = player.position();
+        try {
+            player.setPos(Vec3.atCenterOf(host.position()));
+            player.setItemInHand(InteractionHand.MAIN_HAND, tool.copy());
+            var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
+            var event = CommonHooks.onRightClickBlock(player, InteractionHand.MAIN_HAND, pos, hit);
+            if (event.isCanceled() || event.getUseBlock().isFalse() || host.removed() || level.getBlockState(pos) != state
+                || !TreeVisit.readyHive(level, pos, state) || !ItemStack.matches(tool, tools.peek(product.slot))) return false;
+            try (var tx = inventory.begin()) {
+                if (inventory.items("output").insert(product.drop, tx) != product.drop.getCount() || !pay(inventory, tx)) return false;
+                boolean used = product == HiveProduct.BOTTLE ? tools.extract(product.slot, 1, tx) == 1 : wear(level, tools, product.slot, tool, tx);
+                if (!used || !level.setBlock(pos, state.setValue(BeehiveBlock.HONEY_LEVEL, 0), Block.UPDATE_ALL)) return false;
+                tx.commit();
+            }
+            boolean bottle = product == HiveProduct.BOTTLE;
+            level.playSound(null, pos, bottle ? SoundEvents.BOTTLE_FILL : SoundEvents.BEEHIVE_SHEAR, SoundSource.BLOCKS, 1, 1);
+            level.gameEvent(player, bottle ? GameEvent.FLUID_PICKUP : GameEvent.SHEAR, pos);
+            return true;
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, hand);
+            player.setPos(before);
+        }
+    }
 
     static boolean tap(ServerLevel level, ProcessorMachine host, BlockPos pos, TreeProducts.Sap rule) {
         var player = FakePlayerFactory.get(level, PROFILE);
