@@ -154,7 +154,16 @@ public final class RockStewClientSmoke {
                                 "Factory inherits its top and bottom and overrides its horizontal faces: " + facing + "/" + side);
                         }
                         var overlays = rotatedModel.getQuads(rotatedState, null, net.minecraft.util.RandomSource.create(0), data, null);
-                        check(overlays.size() == (paused ? 5 : 11), "Independent progress and activity overlays coexist");
+                        check(overlays.size() == (paused ? 5 : 12), "Independent progress and activity overlays coexist");
+                        var mixing = overlays.stream().filter(q -> q.getSprite().contents().name()
+                            .getPath().equals("block/resource/rock_stew/mixing")).toList();
+                        check(mixing.size() == (paused ? 0 : 1), "Mixing appears only during production");
+                        if (!paused) {
+                            var stream = mixing.getFirst();
+                            check(stream.getDirection() == facing && fullBright(stream)
+                                && stream.getSprite().contents().getUniqueFrames().count() == 8,
+                                "All eight mixing frames light up behind the product on the front face");
+                        }
                         var stageLights = overlays.stream().filter(quad -> quad.getSprite().contents().name().getPath().equals("block/resource/rock_stew/powered_light")).toList();
                         check(stageLights.size() == 5, "All five stage overlays are present");
                         if (!paused) {
