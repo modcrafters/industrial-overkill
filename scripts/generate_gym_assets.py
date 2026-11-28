@@ -186,6 +186,7 @@ def gym_model_payload(name,attachments,display=None,*,casing_x=0):
  generator_base='industrial_overkill:block/generator/_base'
  textures=tex|{f'casing_{face}':f'{generator_base}/{face}'
                for face in ('front','side','top','bottom')}
+ textures['casing_top']='industrial_overkill:block/generator/gym/top'
  textures['particle']='#casing_side'
  casing={
   'from':[casing_x,0,0], 'to':[casing_x+16,16,16],
