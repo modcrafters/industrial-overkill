@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
          extends="industrial_overkill:base_powered_machine" name="Arborist Rig">
-  <appearance preset="model" model="industrial_overkill:block/arborist_rig"/>
+  <appearance preset="model" model="industrial_overkill:block/arborist_rig_body"/>
   <visualizers range-color="#69AB71" work-color="#D98140"/>
   <feature id="upgrades" range-storage="upgrades"/>
   <storage>
