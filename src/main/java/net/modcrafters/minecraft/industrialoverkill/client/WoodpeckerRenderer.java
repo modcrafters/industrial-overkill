@@ -116,7 +116,8 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         var heading = lift > .001 ? flight.heading() : rig.facing().getOpposite();
         var direction = motion.velocity().lengthSqr() > .0001 ? motion.velocity() : Vec3.atLowerCornerOf(heading.getNormal());
         var scanned = flight.scannedBlock();
-        if (scanned != null) direction = Vec3.atCenterOf(scanned).subtract(center);
+        var ground = scanned == null ? null : Vec3.atBottomCenterOf(scanned).add(0, .01, 0);
+        if (ground != null) direction = ground.subtract(center);
         var attitude = attitudes.computeIfAbsent(rig, key -> new Attitude(-rig.facing().getOpposite().toYRot(), time));
         attitude.turn(direction, time);
         var lightAtBird = LevelRenderer.getLightColor(level, cell);
@@ -138,11 +139,8 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
             pose.popPose();
         }
         pose.popPose();
-        if (scanned != null && level.hasChunkAt(scanned)) {
-            var delta = Vec3.atCenterOf(scanned).subtract(center);
-            double extent = Math.max(Math.abs(delta.x), Math.max(Math.abs(delta.y), Math.abs(delta.z)));
-            var end = local.add(delta);
-            if (!level.isEmptyBlock(scanned) && extent > .5) end = end.subtract(delta.scale(.505 / extent));
+        if (ground != null) {
+            var end = ground.subtract(Vec3.atLowerCornerOf(rig.getBlockPos()));
             var camera = Minecraft.getInstance().gameRenderer.getMainCamera().getPosition()
                 .subtract(Vec3.atLowerCornerOf(rig.getBlockPos()));
             for (int side : new int[]{-1, 1}) {
@@ -156,10 +154,10 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
 
     private static void scanBeam(Vec3 eye, Vec3 end, Vec3 camera, PoseStack pose, MultiBufferSource buffers) {
         var width = end.subtract(eye).cross(camera.subtract(eye)).normalize().scale(.012);
-        var vertices = buffers.getBuffer(RenderType.debugQuads());
+        var vertices = buffers.getBuffer(RenderType.debugStructureQuads());
         var matrix = pose.last();
         for (var point : List.of(eye.subtract(width), eye.add(width), end.add(width), end.subtract(width))) {
-            vertices.addVertex(matrix, (float)point.x, (float)point.y, (float)point.z).setColor(0xcc6aff78);
+            vertices.addVertex(matrix, (float)point.x, (float)point.y, (float)point.z).setColor(0x556aff78);
         }
     }
 

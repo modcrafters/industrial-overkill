@@ -14,6 +14,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -126,7 +127,16 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         int index = variables.get(scanCell);
         if (index < 0 || executionStatus() != ProcessState.RUNNING) return null;
         var area = baseWorkingArea().expandHorizontal(variables.get(scanRadius));
-        return area.snakeBlockAt(machine.position(), machine.blockState().getValue(BlockStateProperties.HORIZONTAL_FACING), index);
+        var ground = area.snakeBlockAt(machine.position(), machine.blockState().getValue(BlockStateProperties.HORIZONTAL_FACING),
+            index % (area.width() * area.depth()));
+        var level = machine.level();
+        if (!level.hasChunkAt(ground)) return null;
+        for (int y = 0; y < area.height(); y++) {
+            var floor = level.getBlockState(ground);
+            if (floor.is(BlockTags.LOGS) || floor.is(BlockTags.LEAVES) || !floor.isFaceSturdy(level, ground, Direction.UP)) break;
+            ground = ground.above();
+        }
+        return ground;
     }
 
     @Override
@@ -317,7 +327,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
 
     private void scan(ServerLevel level, ProcessorMachine host, WorkingArea area, Direction facing, AABB bounds) {
         int radius = rangeUpgrades();
-        int index = variables.get(cursor) % area.size();
+        int columns = area.width() * area.depth();
+        int index = variables.get(cursor) % columns;
         boolean resized = variables.get(scanRadius) != radius;
         if (resized) {
             index = 0;
@@ -332,7 +343,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         int work = variables.get(scanWork) + SCAN_UNITS_PER_WORK_TICK;
         variables.set(scanWork, work % SCAN_UNITS_PER_CELL);
         if (work < SCAN_UNITS_PER_CELL) return;
-        variables.set(cursor, (index + 1) % area.size());
+        variables.set(cursor, (index + 1) % columns);
         if (index == 0) {
             var saved = variables.get(deferredCuts);
             var remaining = saved.stream().filter(cut -> !level.hasChunkAt(cut.root)
@@ -340,31 +351,47 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (saved.size() != remaining.size()) variables.set(deferredCuts, remaining);
         }
         var pos = area.snakeBlockAt(host.position(), facing, index);
-        if (!level.hasChunkAt(pos) || level.isOutsideBuildHeight(pos)) return;
-        var state = level.getBlockState(pos);
-        if (variables.get(cutting) != 0) {
-            var kind = OrchardTree.at(state);
-            if (kind == null || !enabled(host, Job.CUT) || !kind.trunk(state)) return;
-            var stump = TreeVisit.root(level, pos);
-            if (!bounds.contains(Vec3.atCenterOf(stump)) || available(level, Job.CUT, stump) == null) return;
-            var saved = new ArrayList<>(variables.get(deferredCuts));
-            var previous = saved.stream().filter(c -> c.root.equals(stump) && c.species == kind.ordinal()).findFirst();
-            var blocks = previous.isPresent() ? previous.get().blocks : kind.plan(level, stump, bounds);
-            if (blocks.isEmpty()) return;
-            if (previous.isPresent()) {
-                saved.remove(previous.get());
-                variables.set(deferredCuts, List.copyOf(saved));
+        if (!level.hasChunkAt(pos)) return;
+        boolean cut = enabled(host, Job.CUT), tap = enabled(host, Job.TAP), pick = enabled(host, Job.PICK);
+        if (!cut && !tap && !pick) return;
+        for (int y = 0; y < area.height(); y++) {
+            var cell = pos.above(y);
+            if (level.isOutsideBuildHeight(cell)) continue;
+            var state = level.getBlockState(cell);
+            if (state.isAir()) continue;
+            // A trunk only needs one inspection, at its lowest in-range log.
+            if (TreeVisit.trunk(state) && level.getBlockState(cell.below()).is(state.getBlock())) continue;
+            if (cut) {
+                var kind = OrchardTree.at(state);
+                if (kind != null && kind.trunk(state) && selectCut(level, cell, kind, bounds)) return;
+            } else {
+                var stump = TreeVisit.collectingRoot(level, cell, state);
+                if (stump != null && bounds.contains(Vec3.atCenterOf(stump))) {
+                    selectProducts(level, stump, bounds, tap, pick);
+                    if (!collection.isEmpty()) return;
+                }
             }
-            variables.set(root, stump);
-            variables.set(species, kind.ordinal());
-            variables.set(tree, blocks);
-            failedCuts.clear();
-            return;
         }
-        boolean tap = enabled(host, Job.TAP), pick = enabled(host, Job.PICK);
-        if ((!pick && !tap) || state.isAir()) return;
-        var stump = TreeVisit.collectingRoot(level, pos, state);
-        if (stump == null || !bounds.contains(Vec3.atCenterOf(stump))) return;
+    }
+
+    private boolean selectCut(ServerLevel level, BlockPos stump, OrchardTree kind, AABB bounds) {
+        if (available(level, Job.CUT, stump) == null) return false;
+        var saved = new ArrayList<>(variables.get(deferredCuts));
+        var previous = saved.stream().filter(c -> c.root.equals(stump) && c.species == kind.ordinal()).findFirst();
+        var blocks = previous.isPresent() ? previous.get().blocks : kind.plan(level, stump, bounds);
+        if (blocks.isEmpty()) return false;
+        if (previous.isPresent()) {
+            saved.remove(previous.get());
+            variables.set(deferredCuts, List.copyOf(saved));
+        }
+        variables.set(root, stump);
+        variables.set(species, kind.ordinal());
+        variables.set(tree, blocks);
+        failedCuts.clear();
+        return true;
+    }
+
+    private void selectProducts(ServerLevel level, BlockPos stump, AABB bounds, boolean tap, boolean pick) {
         var visit = TreeVisit.inspect(level, stump, bounds);
         visitRoot = stump;
         if (tap && SapCooldowns.in(level).ready(stump, level.getGameTime())) {

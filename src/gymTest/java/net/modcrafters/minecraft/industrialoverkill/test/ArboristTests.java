@@ -31,7 +31,7 @@ import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 @GameTestHolder("industrial_overkill_agri")
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
-    @GameTest(template = "gym_empty", timeoutTicks = 130)
+    @GameTest(template = "gym_empty", timeoutTicks = 290)
     public static void perchedScanFollowsTheGearboxWorkClock(GameTestHelper h) {
         var rig = place(h);
         rig.energy.setStored(100);
@@ -39,6 +39,9 @@ public final class ArboristTests {
         var area = scanner.workingArea();
         var origin = rig.getBlockPos();
         var facing = rig.facing();
+        var terrace = area.snakeBlockAt(origin, facing, 5);
+        h.getLevel().setBlockAndUpdate(terrace, Blocks.DIRT.defaultBlockState());
+        h.getLevel().setBlockAndUpdate(terrace.above(), Blocks.OAK_LOG.defaultBlockState());
         h.runAtTickTime(3, () -> require(area.snakeBlockAt(origin, facing, 0).equals(scanner.scannedBlock()),
             "The first cell remains illuminated during its scan"));
         h.runAtTickTime(58, () -> {
@@ -49,6 +52,10 @@ public final class ArboristTests {
         h.runAtTickTime(113, () -> {
             require(area.snakeBlockAt(origin, facing, 18).equals(scanner.scannedBlock()),
                 "Eight gearboxes advance another twelve cells in 55 ticks");
+        });
+        h.runAtTickTime(278, () -> {
+            require(terrace.above().equals(scanner.scannedBlock()),
+                "After 49 columns the beam wraps onto the raised soil at the foot of the log");
             h.succeed();
         });
     }
@@ -229,6 +236,37 @@ public final class ArboristTests {
         level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
         for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), Blocks.OAK_LOG.defaultBlockState());
         level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 450)
+    public static void finishesAnOakDamagedByNearbyCutting(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var first = rig.getBlockPos().south(3).west();
+        var second = first.east(2);
+        growOak(level, first);
+        growOak(level, second);
+        var shared = first.east().above();
+        level.setBlockAndUpdate(shared, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        mode(h, rig, "cutting_2");
+        var tools = rig.items.inventory("cutting_tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        rig.energy.setStored(600);
+        boolean[] damaged = {false};
+        h.onEachTick(() -> {
+            if (damaged[0] || !level.isEmptyBlock(first)) return;
+            require(level.getBlockState(shared).is(Blocks.OAK_LEAVES), "Leave the shared crown on the standing oak");
+            // Another cutter removes its remaining foliage and top log before the next scan.
+            level.removeBlock(shared, false);
+            level.removeBlock(second.above(3), false);
+            level.removeBlock(second.above(2), false);
+            damaged[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(damaged[0] && level.isEmptyBlock(second), "Find and finish the damaged trunk on the next visit");
+            require(level.isEmptyBlock(second.above()) && tools.getStackInSlot(0).getDamageValue() == 5
+                && rig.energy.stored() == 0, "Collect exactly the five surviving logs and the first oak's crown");
+        });
     }
 
     @GameTest(template = "gym_empty", timeoutTicks = 550)
