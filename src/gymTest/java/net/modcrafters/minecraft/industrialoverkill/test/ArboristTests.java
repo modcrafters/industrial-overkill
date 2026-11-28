@@ -37,12 +37,39 @@ import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.neoforge.MachineVisualState;
+import zone.moddev.mc.lib.machine.presentation.VisualCondition;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 
 @GameTestHolder("industrial_overkill_agri")
 @EventBusSubscriber(modid = "industrial_overkill", bus = EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty")
+    public static void casingLightsTrackPoweredWork(GameTestHelper h) {
+        var rig = place(h);
+        var replica = (DefinedMachineEntity) rig.getType().create(rig.getBlockPos(), rig.getBlockState());
+        var lights = rig.definition.modelParts().stream()
+            .filter(part -> FarmSupplies.id("block/machine/agricultural_powered_sides").equals(part.model()))
+            .findFirst().orElseThrow(() -> new AssertionError("Missing agricultural casing lights"));
+        var registries = h.getLevel().registryAccess();
+        java.util.function.BooleanSupplier lit = () -> {
+            replica.loadWithComponents(rig.getUpdateTag(registries), registries);
+            var snapshot = replica.getModelData().get(MachineVisualState.VARIABLES);
+            return VisualCondition.compile(lights.when(), snapshot).test(snapshot);
+        };
+        rig.energy.setStored(100);
+        require(!lit.getAsBoolean(), "A charged, idle rig has dark casing lights");
+        rig.serverTick();
+        require(lit.getAsBoolean(), "Starting a scan lights the casing on tracking clients");
+        rig.energy.setStored(99);
+        require(!lit.getAsBoolean(), "Dropping below the work cost switches off the lights");
+        rig.energy.setStored(100);
+        ArboristProcessor.from(rig).setPaused(true);
+        require(!lit.getAsBoolean(), "Pausing switches off the lights even with enough FE");
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 4000)
     public static void hiveCareAlternatesAndFallsBackWhenOutputIsFull(GameTestHelper h) {
         var rig = place(h);
