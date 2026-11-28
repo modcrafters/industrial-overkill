@@ -46,6 +46,8 @@ import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.machine.feature.StoredProcessor;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
+import zone.moddev.mc.lib.machine.neoforge.MachineVisualState;
+import zone.moddev.mc.lib.machine.presentation.VisualCondition;
 
 @GameTestHolder("industrial_overkill_agri")
 @PrefixGameTestTemplate(false)
@@ -66,6 +68,27 @@ public final class RanchControllerTests {
         event.registerItem(Capabilities.FluidHandler.ITEM,
             (stack, context) -> new FluidHandlerItemStack(() -> PAIL_CONTENTS, stack, 2000),
             BuiltInRegistries.ITEM.get(TEST_PAIL));
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void cowEmblemGlowsDuringPoweredWork(GameTestHelper h) {
+        var ranch = place(h, new BlockPos(3, 2, 3), Direction.EAST);
+        var replica = (DefinedMachineEntity) ranch.getType().create(ranch.getBlockPos(), ranch.getBlockState());
+        var registry = h.getLevel().registryAccess();
+        var emblem = FarmSupplies.id("block/ranching/ranch_controller/front");
+        var fronts = ranch.definition.modelParts().stream()
+            .filter(part -> part.overlay() != null && emblem.equals(part.overlay().texture())).toList();
+        require(fronts.size() == 2, "The cow emblem has idle and working overlays");
+        for (int energy : new int[]{0, 100, 99}) {
+            ranch.energy.setStored(energy);
+            ranch.serverTick();
+            replica.loadWithComponents(ranch.getUpdateTag(registry), registry);
+            var snapshot = replica.getModelData().get(MachineVisualState.VARIABLES);
+            var visible = fronts.stream().filter(part -> VisualCondition.compile(part.when(), snapshot).test(snapshot)).toList();
+            require(visible.size() == 1 && visible.getFirst().overlay().emissive() == (energy >= 100),
+                "Tracking clients select the correct cow emblem at " + energy + " FE");
+        }
+        h.succeed();
     }
 
     @GameTest(template = "gym_empty")
