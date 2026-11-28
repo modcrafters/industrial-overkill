@@ -1,11 +1,15 @@
 package net.modcrafters.minecraft.industrialoverkill.test;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
@@ -46,6 +51,7 @@ import net.modcrafters.minecraft.industrialoverkill.client.GymFoodDisplay;
 import net.modcrafters.minecraft.industrialoverkill.gym.AnimalGym;
 import net.modcrafters.minecraft.industrialoverkill.gym.AnimalGymEntity;
 import net.modcrafters.minecraft.industrialoverkill.gym.GymAnimalFit;
+import net.modcrafters.minecraft.industrialoverkill.power.GeneratorEntity;
 import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
@@ -261,6 +267,7 @@ public final class GymClientSmoke {
                     throw new AssertionError("Working lamps must illuminate the animal space");
                 verifyGantryLighting(mc);
                 verifyGeneratorFront(mc);
+                verifyFireboxItemLighting(mc);
                 var atlas = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
                 var faceAtlasId = AnimalGym.id("block/gym_attachment_faces");
                 var faceAtlas = atlas.apply(faceAtlasId).contents();
@@ -532,6 +539,32 @@ public final class GymClientSmoke {
             if (textures.contains(fire) != lit || textures.contains(workingFront) != lit
                 || textures.contains(idleFront) == lit)
                 throw new AssertionError("Unexpected generator front textures for lit=" + lit + ": " + textures);
+        }
+    }
+
+    private static void verifyFireboxItemLighting(Minecraft mc) {
+        var state = OmnivorousGenerator.BLOCK.get().defaultBlockState().setValue(BlockStateProperties.LIT, true);
+        var generator = new GeneratorEntity(POS.above(6), state);
+        generator.setLevel(mc.level);
+        var registries = mc.level.registryAccess();
+        var update = generator.getUpdateTag(registries);
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(generator);
+        var unlit = NeoForgeRenderTypes.ITEM_UNLIT_TRANSLUCENT.get();
+        for (var fuel : java.util.List.of(Items.COAL, Items.OAK_LOG)) {
+            update.getCompound("mmdlib_machine").put("burning_item", fuel.getDefaultInstance().save(registries));
+            generator.loadWithComponents(update, registries);
+            try (var storage = new ByteBufferBuilder(4096)) {
+                var vertices = new BufferBuilder(storage, unlit.mode(), unlit.format());
+                renderer.render(generator, 0, new PoseStack(), layer -> {
+                    if (layer != unlit) throw new AssertionError("Firebox fuel uses directional shading: " + fuel);
+                    return vertices;
+                }, 0, OverlayTexture.NO_OVERLAY);
+                try (var mesh = vertices.buildOrThrow()) {
+                    int lightOffset = unlit.format().getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
+                    if (mesh.vertexBuffer().getInt(lightOffset) != LightTexture.FULL_BRIGHT)
+                        throw new AssertionError("Firebox fuel loses brightness in darkness: " + fuel);
+                }
+            }
         }
     }
 
