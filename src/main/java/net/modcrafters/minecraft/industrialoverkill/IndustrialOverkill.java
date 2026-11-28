@@ -44,7 +44,7 @@ public final class IndustrialOverkill {
         FarmSupplies.register(bus);
         AgriBrainScreen.register();
         net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot.register();
-        net.modcrafters.minecraft.industrialoverkill.arborist.CollectionModeButton.register();
+        net.modcrafters.minecraft.industrialoverkill.arborist.ArboristModeButton.register();
         AgriFertilizerMigration.register();
         net.modcrafters.minecraft.industrialoverkill.arborist.ArboristInventoryMigration.register();
         FarmFluids.register(bus);

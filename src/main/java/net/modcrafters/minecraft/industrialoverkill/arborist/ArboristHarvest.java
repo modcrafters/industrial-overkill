@@ -33,14 +33,14 @@ final class ArboristHarvest {
     private static final GameProfile PROFILE = new GameProfile(UUID.fromString("8aaa4289-b909-44ce-952c-615307d65865"), "[Arborist Rig]");
 
     enum HiveProduct {
-        BOTTLE(2, new ItemStack(Items.HONEY_BOTTLE)), COMB(1, new ItemStack(Items.HONEYCOMB, 3));
+        BOTTLE(3, new ItemStack(Items.HONEY_BOTTLE)), COMB(1, new ItemStack(Items.HONEYCOMB, 3));
 
         final int slot;
         final ItemStack drop;
         HiveProduct(int slot, ItemStack drop) { this.slot = slot; this.drop = drop; }
 
         boolean available(MachineInventory inventory) {
-            var tools = inventory.items("collecting_tools");
+            var tools = inventory.items("tools");
             var tool = tools.peek(slot);
             return tools.free(slot) > 0 && (this == BOTTLE ? tool.is(Items.GLASS_BOTTLE) : tool.canPerformAction(ItemAbilities.SHEARS_HARVEST))
                 && inventory.items("output").fits(List.of(drop));
@@ -54,7 +54,7 @@ final class ArboristHarvest {
         if (!TreeVisit.readyHive(level, pos, state) || !product.available(inventory) || level.captureBlockSnapshots
             || level.restoringBlockSnapshots || !level.getWorldBorder().isWithinBounds(pos)
             || !player.mayBuild() || !level.mayInteract(player, pos)) return false;
-        var tools = inventory.items("collecting_tools");
+        var tools = inventory.items("tools");
         var tool = tools.peek(product.slot);
         var hand = player.getMainHandItem();
         var before = player.position();
@@ -86,7 +86,7 @@ final class ArboristHarvest {
         if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
         var inventory = host.resources();
         try (var tx = inventory.begin()) {
-            if (!HarvestContainers.store(inventory, tx, inventory.items("collecting_tools"), 0, "sap", rule.fluid())
+            if (!HarvestContainers.store(inventory, tx, inventory.items("tools"), 2, "sap", rule.fluid())
                 || !pay(inventory, tx)) return false;
             tx.commit();
         }
@@ -95,7 +95,7 @@ final class ArboristHarvest {
     }
 
     static boolean pick(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after, ItemStack drop) {
-        return harvest(level, host, pos, state, after, host.resources().items("collecting_tools"), 1, drop, null, -1);
+        return harvest(level, host, pos, state, after, host.resources().items("tools"), 1, drop, null, -1);
     }
 
     static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockPos stump, BlockState state,
@@ -103,7 +103,7 @@ final class ArboristHarvest {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
         boolean leaves = tree.canopy(state);
-        var tools = inventory.items(leaves ? "collecting_tools" : "cutting_tools");
+        var tools = inventory.items("tools");
         ItemGroup seedSource = null;
         int seedSlot = -1;
         int available = 0;

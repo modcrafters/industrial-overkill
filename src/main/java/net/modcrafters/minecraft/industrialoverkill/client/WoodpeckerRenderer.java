@@ -24,7 +24,7 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
-import net.modcrafters.minecraft.industrialoverkill.arborist.CollectionModeButton;
+import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristModeButton;
 import net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot;
 import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
@@ -66,16 +66,27 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
     @SubscribeEvent
     public static void screen(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ElementRenderers.GLOBAL.register(CollectionModeButton.class, WoodpeckerRenderer::drawCollectionMode);
+            ElementRenderers.GLOBAL.register(ArboristModeButton.class, WoodpeckerRenderer::drawArboristMode);
             ElementRenderers.GLOBAL.registerForeground(CuttingSlot.class, WoodpeckerRenderer::shadeCuttingSlot);
         });
     }
 
-    private static void drawCollectionMode(CollectionModeButton button, ElementRenderers.Context context) {
+    private static void drawArboristMode(ArboristModeButton button, ElementRenderers.Context context) {
         if (button.enabled(context.access().state())) {
             ButtonRenderer.draw(button, context);
-            return;
+        } else {
+            drawLockedMode(button, context);
         }
+        if (context.value() instanceof Number n && n.intValue() == 0) {
+            var r = context.bounds();
+            var g = context.graphics();
+            g.fill(r.right() - 8, r.bottom() - 6, r.right() - 1, r.bottom() - 1, 0xff652f38);
+            g.fill(r.right() - 7, r.bottom() - 5, r.right() - 2, r.bottom() - 2, 0xffbc5662);
+            g.fill(r.right() - 6, r.bottom() - 4, r.right() - 3, r.bottom() - 3, 0xffffe8d6);
+        }
+    }
+
+    private static void drawLockedMode(ArboristModeButton button, ElementRenderers.Context context) {
         var graphics = context.graphics();
         var rect = context.bounds();
         graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), 0xffababab);

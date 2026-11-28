@@ -342,9 +342,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private boolean enabled(ProcessorMachine host, Job job) {
         var inventory = host.resources();
         return switch (job) {
-            case CUT -> variables.get(cutting) != 0 && inventory.items("cutting_tools").free(0) > 0;
-            case PICK -> variables.get(cutting) == 0 && variables.get(fruit) != 0 && inventory.items("collecting_tools").free(1) > 0;
-            case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("collecting_tools").free(0) > 0;
+            case CUT -> variables.get(cutting) != 0 && inventory.items("tools").free(0) > 0;
+            case PICK -> variables.get(cutting) == 0 && variables.get(fruit) != 0 && inventory.items("tools").free(1) > 0;
+            case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("tools").free(2) > 0;
             case HIVE -> variables.get(cutting) == 0 && hiveProduct(host) != null;
             case RETURN -> true;
         };

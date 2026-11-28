@@ -17,10 +17,11 @@
   <storage>
     <items id="items">
       <slot id="axe/0" role="input" limit="1" item-tag="minecraft:axes" filter-processor="arborist"/>
-      <slot id="leaf_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
-      <slot id="containers/0" role="input" filter-processor="arborist"/>
       <slot id="fruit_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
+      <slot id="containers/0" role="input" filter-processor="arborist"/>
       <slot id="bottles/0" role="input" filter-processor="arborist"/>
+      <slot id="leaf_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
+      <slot id="reserved/0" role="input" filter-processor="arborist"/>
       <slots id="output" name="Tree Products" count="6" role="output"/>
       <slots id="saplings" name="Saplings" count="3" role="storage" filter-processor="arborist"/>
       <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="4" role="manual" automation="false"/>
@@ -31,65 +32,57 @@
     </fluids>
   </storage>
   <groups>
-    <group id="cutting_tools" name="Cutting Tools" color="input.primary" storage="items" mode="input" members="axe/0 leaf_shears/0"/>
-    <group id="collecting_tools" name="Collecting Tools" color="input.secondary" storage="items" mode="input" members="containers/0 fruit_shears/0 bottles/0"/>
+    <group id="tools" name="Tools" color="input.primary" storage="items" mode="input"
+           members="axe/0 fruit_shears/0 containers/0 bottles/0 leaf_shears/0 reserved/0"/>
   </groups>
   <processor id="arborist" class="net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor"/>
   <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">
     <fill name="machine">
       <hbox spacing="4" align="start">
-        <vbox spacing="2" align="start">
-          <hbox spacing="2">
-            <inventory storage="cutting_tools" columns="1">
-              <io:cutting-slot id="arborist_axe" index="0" tooltip="arborist.axe"/>
-            </inventory>
-            <inventory storage="collecting_tools" columns="1">
-              <io:hinted-slot id="arborist_picker" index="1" item="minecraft:shears" tooltip="arborist.picker"/>
-            </inventory>
-          </hbox>
-          <inventory storage="collecting_tools" columns="2" spacing="2">
-            <io:hinted-slot id="arborist_bucket" index="0" item="minecraft:bucket" tooltip="arborist.container"/>
-            <io:hinted-slot id="arborist_bottles" index="2" item="minecraft:glass_bottle" tooltip="arborist.bottles"/>
-          </inventory>
-          <hbox spacing="2">
-            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#DDDDDD" tooltip="arborist.reserved"/>
-            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#DDDDDD" tooltip="arborist.reserved"/>
-          </hbox>
-        </vbox>
+        <inventory id="tools" storage="tools" columns="2" spacing="2">
+          <io:cutting-slot id="arborist_axe" index="0" tooltip="arborist.axe"/>
+          <io:hinted-slot id="arborist_picker" index="1" item="minecraft:shears" tooltip="arborist.picker"/>
+          <io:hinted-slot id="arborist_bucket" index="2" item="minecraft:bucket" tooltip="arborist.container"/>
+          <io:hinted-slot id="arborist_bottles" index="3" item="minecraft:glass_bottle" tooltip="arborist.bottles"/>
+          <item-slot id="reserved_0" index="4" tooltip="arborist.reserved"/>
+          <item-slot id="reserved_1" index="5" tooltip="arborist.reserved"/>
+        </inventory>
         <inventory storage="saplings" columns="1" spacing="2">
           <io:hinted-slot id="saplings_0" index="0" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
           <io:hinted-slot id="saplings_1" index="1" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
           <io:hinted-slot id="saplings_2" index="2" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
         </inventory>
         <vbox spacing="2" align="start">
-          <cycle-button id="cutting_mode" variable="$processors.arborist.cutting" tooltip="arborist.cutting">
-            <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
+          <io:arborist-mode id="cutting_mode" variable="$processors.arborist.cutting" tooltip="arborist.cutting">
+            <cycle-mode value="0" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
             <cycle-mode value="1" icon="industrial_overkill:planting_first_found" action="industrial_overkill:arborist_cutting_1" label="arborist.cutting.1"/>
             <cycle-mode value="2" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_2" label="arborist.cutting.2"/>
-          </cycle-button>
+          </io:arborist-mode>
           <hbox spacing="2">
-            <io:collection-mode id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">
-              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_sap_0" label="arborist.sap.0"/>
+            <io:arborist-mode id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">
+              <cycle-mode value="0" icon="industrial_overkill:arborist_sap" action="industrial_overkill:arborist_sap_0" label="arborist.sap.0"/>
               <cycle-mode value="1" icon="industrial_overkill:arborist_sap" action="industrial_overkill:arborist_sap_1" label="arborist.sap.1"/>
-            </io:collection-mode>
-            <io:collection-mode id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
-              <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_fruit_0" label="arborist.fruit.0"/>
+            </io:arborist-mode>
+            <io:arborist-mode id="fruit_mode" variable="$processors.arborist.fruit" tooltip="arborist.fruit">
+              <cycle-mode value="0" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_0" label="arborist.fruit.0"/>
               <cycle-mode value="1" icon="industrial_overkill:arborist_fruit" action="industrial_overkill:arborist_fruit_1"
                           label="arborist.fruit.1" tooltip="arborist.fruit.requires_shears"/>
-            </io:collection-mode>
+            </io:arborist-mode>
           </hbox>
-          <io:collection-mode id="hive_mode" variable="$processors.arborist.hive" tooltip="arborist.hive">
-            <cycle-mode value="0" icon="industrial_overkill:fertilizing_off" action="industrial_overkill:arborist_hive_0" label="arborist.hive.0"/>
+          <io:arborist-mode id="hive_mode" variable="$processors.arborist.hive" tooltip="arborist.hive">
+            <cycle-mode value="0" icon="industrial_overkill:hive_comb" action="industrial_overkill:arborist_hive_0" label="arborist.hive.0"/>
             <cycle-mode value="1" icon="industrial_overkill:hive_bottle" action="industrial_overkill:arborist_hive_1" label="arborist.hive.1"/>
             <cycle-mode value="2" icon="industrial_overkill:hive_comb" action="industrial_overkill:arborist_hive_2" label="arborist.hive.2"/>
             <cycle-mode value="3" icon="industrial_overkill:hive_both" action="industrial_overkill:arborist_hive_3" label="arborist.hive.3"/>
-          </io:collection-mode>
+          </io:arborist-mode>
         </vbox>
-        <inventory storage="output" columns="2" spacing="2" slot-tooltip="arborist.output"/>
       </hbox>
     </fill>
     <fill name="tanks">
-      <fluid-tank id="sap_tank" tank="0" orientation="vertical" length="3s" tooltip="arborist.tank"/>
+      <hbox spacing="4" align="center">
+        <inventory id="tree_output" storage="output" columns="2" spacing="2" slot-tooltip="arborist.output"/>
+        <fluid-tank id="sap_tank" tank="0" orientation="vertical" length="3s" tooltip="arborist.tank"/>
+      </hbox>
     </fill>
     <fill name="upgrades">
       <upgrades-drawer id="upgrades"><machine-upgrades storage="upgrades"/></upgrades-drawer>
