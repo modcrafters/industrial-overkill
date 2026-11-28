@@ -4,8 +4,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.minecraft.client.renderer.RenderType;
-import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.entity.ItemRenderer;
@@ -15,7 +13,6 @@ import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.power.GeneratorEntity;
@@ -52,19 +49,7 @@ public final class GeneratorRenderer implements BlockEntityRenderer<GeneratorEnt
         pose.translate(0, 0, 0.5 + 0.14 / 16);
         pose.scale(0.30F, 0.30F, 0.004F);
         items.renderStatic(fuel, ItemDisplayContext.GUI, LightTexture.FULL_BRIGHT, overlay, pose,
-            layer -> buffers.getBuffer(fireboxLayer(layer)), level, 0);
+            EmissiveItemDisplay.buffers(buffers), level, 0);
         pose.popPose();
-    }
-
-    private static RenderType fireboxLayer(RenderType layer) {
-        // Full block light still leaves directional shading on the standard item atlas layers.
-        if (layer == Sheets.solidBlockSheet() || layer == Sheets.cutoutBlockSheet()
-            || layer == Sheets.translucentCullBlockSheet() || layer == Sheets.translucentItemSheet()
-            || layer == NeoForgeRenderTypes.ITEM_LAYERED_SOLID.get() || layer == NeoForgeRenderTypes.ITEM_LAYERED_CUTOUT.get()
-            || layer == NeoForgeRenderTypes.ITEM_LAYERED_CUTOUT_MIPPED.get() || layer == NeoForgeRenderTypes.ITEM_LAYERED_TRANSLUCENT.get())
-            return NeoForgeRenderTypes.ITEM_UNLIT_TRANSLUCENT.get();
-        if (layer == NeoForgeRenderTypes.ITEM_UNSORTED_TRANSLUCENT.get())
-            return NeoForgeRenderTypes.ITEM_UNSORTED_UNLIT_TRANSLUCENT.get();
-        return layer;
     }
 }

@@ -4,5 +4,5 @@
   "package": "net.modcrafters.minecraft.industrialoverkill.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": ["FarmBlockMixin", "MachineRoofPlacementMixin", "AgriPelletCropMixin", "PitcherCropGrowth"],
-  "client": ["AgriDroneClientTickMixin"]
+  "client": ["AgriDroneClientTickMixin", "RockStewItemDisplayMixin"]
 }

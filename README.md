@@ -416,6 +416,7 @@ consumption overlaid from the bottom at full opacity. Their tooltips show only t
 fluid and consumed amount; main-screen tanks explain the 1000 ml rock reserve.
 In JEI, use the standard **+** button to apply a path to the open Rock Stew.
 The machine's front displays the selected final product, even while idle or blocked.
+During production, the product lights up with the water-and-lava mixing panel.
 No product appears until a path is selected. The display reads the synchronized
 `$processors.rock_stew.display_product` variable, independently of the inventory or open GUI.
 The front preview is declared with MMDLib's `<item-display>` in the machine XML;

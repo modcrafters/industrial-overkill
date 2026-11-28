@@ -1,10 +1,15 @@
 package net.modcrafters.minecraft.industrialoverkill.test;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,6 +33,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import zone.moddev.mc.lib.MMDLib;
@@ -130,6 +136,7 @@ public final class RockStewClientSmoke {
                     zone.moddev.mc.lib.machine.neoforge.MachineVisualState.VARIABLES);
                 // Wait for the tracking snapshot; no menu has been opened yet.
                 if (variables == null || !Boolean.TRUE.equals(variables.get("processors.rock_stew.running"))) return;
+                checkProductLighting(mc, machine);
                 var blockState = machine.getBlockState();
                 for (var facing : Direction.Plane.HORIZONTAL) {
                     var rotatedState = blockState.setValue(
@@ -430,6 +437,25 @@ public final class RockStewClientSmoke {
                 && overflow.stream().allMatch(q -> q.getSprite().contents().name().getPath()
                     .startsWith("block/ranching/honest_sewer/") && outwardDepth(q) > outwardDepth(lamp)),
                 "Sewage stays in front of the lights on " + face);
+        }
+    }
+
+    private static void checkProductLighting(Minecraft mc, DefinedMachineEntity machine) {
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(machine);
+        var unlit = NeoForgeRenderTypes.ITEM_UNLIT_TRANSLUCENT.get();
+        try (var storage = new ByteBufferBuilder(4096)) {
+            var vertices = new BufferBuilder(storage, unlit.mode(), unlit.format());
+            renderer.render(machine, 0, new PoseStack(), layer -> {
+                check(layer == unlit, "Working product uses the unlit item shader");
+                return vertices;
+            }, 0, OverlayTexture.NO_OVERLAY);
+            try (var mesh = vertices.buildOrThrow()) {
+                var data = mesh.vertexBuffer();
+                int uv2 = unlit.format().getOffset(VertexFormatElement.UV2);
+                for (int i = 0; i < mesh.drawState().vertexCount(); i++)
+                    check(data.getInt(i * unlit.format().getVertexSize() + uv2) == LightTexture.FULL_BRIGHT,
+                        "Working product emits full-bright vertices");
+            }
         }
     }
 
