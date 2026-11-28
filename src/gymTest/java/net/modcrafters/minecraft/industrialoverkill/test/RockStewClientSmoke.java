@@ -154,7 +154,7 @@ public final class RockStewClientSmoke {
                                 "Factory inherits its top and bottom and overrides its horizontal faces: " + facing + "/" + side);
                         }
                         var overlays = rotatedModel.getQuads(rotatedState, null, net.minecraft.util.RandomSource.create(0), data, null);
-                        check(overlays.size() == (paused ? 5 : 10), "Independent progress and activity overlays coexist");
+                        check(overlays.size() == (paused ? 5 : 11), "Independent progress and activity overlays coexist");
                         var stageLights = overlays.stream().filter(quad -> quad.getSprite().contents().name().getPath().equals("block/resource/rock_stew/powered_light")).toList();
                         check(stageLights.size() == 5, "All five stage overlays are present");
                         if (!paused) {
@@ -163,10 +163,11 @@ public final class RockStewClientSmoke {
                                 .map(quad -> quad.getDirection()).collect(java.util.stream.Collectors.toSet());
                             check(poweredFaces.equals(java.util.EnumSet.of(facing, facing.getOpposite(), facing.getClockWise(), facing.getCounterClockWise())),
                                 "Powered casing lights and front strip follow the horizontal faces");
-                            var poweredTop = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP
-                                && quad.getSprite().contents().name().getPath().equals("block/resource/rock_stew/powered_top"))
-                                .findFirst().orElseThrow(() -> new AssertionError("Missing the powered roof overlay"));
-                            check(fullBright(poweredTop), "The powered roof stays bright in darkness");
+                            var roofLights = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP
+                                && fullBright(quad)).map(quad -> quad.getSprite().contents().name().getPath())
+                                .collect(java.util.stream.Collectors.toSet());
+                            check(roofLights.equals(java.util.Set.of("block/resource/_base/top_powered",
+                                "block/resource/rock_stew/powered_top")), "The base ring and factory roof indicators both light up");
                         }
                         var actualFrames = new java.util.ArrayList<Integer>();
                         for (var light : stageLights) {
@@ -409,11 +410,12 @@ public final class RockStewClientSmoke {
         check(model.getQuads(state, null, RandomSource.create(0), unpowered, RenderType.cutout()).isEmpty(),
             "The unpowered sewer has no light overlay");
         var lamps = model.getQuads(state, null, RandomSource.create(0), powered, RenderType.cutout());
-        check(lamps.size() == 4, "A charged sewer has one light overlay per horizontal face");
+        check(lamps.size() == 5, "A charged sewer lights its lid and four sides");
         for (var lamp : lamps) {
             var face = lamp.getDirection();
-            check(face.getAxis().isHorizontal() && fullBright(lamp)
-                && lamp.getSprite().contents().name().getPath().equals("block/ranching/_base/side_powered"),
+            String texture = face == Direction.UP ? "top_powered" : "side_powered";
+            check(face != Direction.DOWN && fullBright(lamp)
+                && lamp.getSprite().contents().name().getPath().equals("block/ranching/_base/" + texture),
                 "The sewer uses the full-bright ranching lights");
             var overflow = model.getQuads(state, face, RandomSource.create(0), powered, RenderType.translucent());
             check(overflow.size() == (face == Direction.NORTH ? 2 : 1)
@@ -454,6 +456,7 @@ public final class RockStewClientSmoke {
         var face = quad.getDirection();
         var vertices = quad.getVertices();
         return Float.intBitsToFloat(vertices[0]) * face.getStepX()
+            + Float.intBitsToFloat(vertices[1]) * face.getStepY()
             + Float.intBitsToFloat(vertices[2]) * face.getStepZ();
     }
 

@@ -8,9 +8,7 @@
     <face-overlay id="display_powered" face="front" x="0" y="0" width="16" height="16"
                   texture="industrial_overkill:block/agricultural/agri_brain/front" emissive="true"
                   when="$processors.agri.status == 'RUNNING' &amp;&amp; !$processors.agri.paused &amp;&amp; !$processors.agri.held"/>
-    <part id="powered_top" model="industrial_overkill:block/agri_brain_powered_top"
-          when="$processors.agri.status == 'RUNNING' &amp;&amp; !$processors.agri.paused &amp;&amp; !$processors.agri.held"/>
-    <part id="powered_sides" model="industrial_overkill:block/machine/agricultural_powered_sides"
+    <part id="powered_casing" model="industrial_overkill:block/agri_brain_powered_casing"
           when="$processors.agri.status == 'RUNNING' &amp;&amp; !$processors.agri.paused &amp;&amp; !$processors.agri.held"/>
   </appearance>
   <visualizers range-color="#59FF59" work-color="#55FF88"/>

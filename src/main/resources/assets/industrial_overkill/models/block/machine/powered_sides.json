@@ -5,6 +5,15 @@
   },
   "elements": [
     {
+      "from": [0, 16.005, 0],
+      "to": [16, 16.005, 16],
+      "shade": false,
+      "neoforge_data": {"block_light": 15, "sky_light": 15, "ambient_occlusion": false},
+      "faces": {
+        "up": {"uv": [0, 0, 16, 16], "texture": "#lid", "rotation": 180}
+      }
+    },
+    {
       "from": [-0.02, 0, -0.02],
       "to": [16.02, 16, 16.02],
       "shade": false,
