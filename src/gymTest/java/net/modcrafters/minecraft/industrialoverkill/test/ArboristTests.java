@@ -35,11 +35,34 @@ import net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 
 @GameTestHolder("industrial_overkill_agri")
 @EventBusSubscriber(modid = "industrial_overkill", bus = EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty")
+    public static void preservesNineOldArboristOutputStacks(GameTestHelper h) {
+        var rig = place(h);
+        var registries = h.getLevel().registryAccess();
+        var old = new ItemStorage(9);
+        for (int i = 0; i < 9; i++) {
+            old.slotId(i, "output/" + i);
+            old.setStackInSlot(i, new ItemStack(Items.OAK_LOG, i + 1));
+        }
+        var tag = rig.items.serializeNBT(registries);
+        tag.getCompound("Inventories").put("output", old.serializeNBT(registries));
+        rig.items.deserializeNBT(registries, tag);
+        var saplings = rig.items.inventory("saplings");
+        require(rig.items.recoveryContents().isEmpty(), "All old stacks stay accessible");
+        for (int i = 0; i < 9; i++) {
+            var group = i < 6 ? rig.items.inventory("output") : saplings;
+            require(group.extractItem(i < 6 ? i : i - 6, 64, false).getCount() == i + 1, "Recover old output " + i);
+        }
+        require(!saplings.insertItem(0, new ItemStack(Items.OAK_LOG), false).isEmpty(), "Restoring old output preserves the new filter");
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 400)
     public static void cutsOverhangingJungleAndCollectsDetachedCocoa(GameTestHelper h) {
         var rig = place(h);
@@ -102,14 +125,8 @@ public final class ArboristTests {
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
         tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
         rig.energy.setStored(700);
-        var dock = rig.getBlockPos().above();
-        boolean[] supplied = {false};
-        h.onEachTick(() -> {
-            if (!supplied[0] && !ArboristProcessor.from(rig).next(dock).equals(dock)) {
-                rig.items.inventory("seed_reserve").setStackInSlot(0, new ItemStack(Items.AZURE_BLUET, 4));
-                supplied[0] = true;
-            }
-        });
+        require(rig.items.inventory("saplings").insertItem(0, new ItemStack(Items.AZURE_BLUET, 4), false).isEmpty(),
+            "Accept the sapling defined by the test datapack");
         h.succeedWhen(() -> {
             h.assertTrue(bases.stream().allMatch(p -> level.getBlockState(p).is(Blocks.AZURE_BLUET)), "Replant the defined sapling at all four bases");
             require(level.isEmptyBlock(limb) && level.isEmptyBlock(limb.above()) && level.isEmptyBlock(limb.above(2))
@@ -170,12 +187,19 @@ public final class ArboristTests {
             last = motion.center();
         }
         var corner = WoodpeckerFlight.sample(path, 4, 6, (a, b) -> true);
-        require(corner.velocity().x > 0 && corner.velocity().z > 0
-            && BlockPos.containing(corner.center()).equals(turn), "Round the bend inside the open corner cell");
+        require(corner.center().equals(Vec3.atCenterOf(turn).lerp(Vec3.atCenterOf(rise), .5))
+            && corner.velocity().x == 0 && corner.velocity().z > 0, "Stay on the straight line after the bend");
         require(last.equals(Vec3.atCenterOf(end)), "Settle at the actual terminal waypoint");
         var blocked = WoodpeckerFlight.sample(path, 4, 16, (a, b) -> !b.equals(rise));
         require(blocked.center().equals(Vec3.atCenterOf(turn)) && blocked.velocity().equals(Vec3.ZERO),
             "A new obstruction stops preview flight before the blocked hop");
+        var destination = dock.east(3).south(4);
+        var direct = new BirdRoute(dock, destination, false, new AABB(dock).minmax(new AABB(destination)).inflate(1))
+            .flight((a, b) -> true, 1);
+        require(List.copyOf(direct).equals(List.of(destination)), "An open diagonal has a single destination");
+        var halfway = WoodpeckerFlight.sample(List.of(dock, dock, destination), 2, 10, (a, b) -> true);
+        require(halfway.center().equals(Vec3.atCenterOf(dock).lerp(Vec3.atCenterOf(destination), .5)),
+            "Fly the five-block diagonal at the normal cruising speed");
         h.succeed();
     }
 
@@ -244,10 +268,10 @@ public final class ArboristTests {
             var flight = ArboristProcessor.from(rig);
             var from = flight.bird(dock);
             var next = flight.next(dock);
-            require(from.distManhattan(next) <= 1 && ArboristProcessor.open(level, from, next), "Every advertised hop is clear");
+            require(ArboristProcessor.open(level, from, next), "The entire advertised flight leg is clear");
             if (rig.items.inventory("output").getStackInSlot(0).getCount() == 3)
                 require(!from.equals(dock) && flight.scannedBlock() == null, "Finish both pods in one visit");
-            if (from.getZ() == obstacle.getZ() && !from.equals(obstacle)) detour[0] = true;
+            if (!from.equals(dock) && (from.getX() != dock.getX() || from.getY() != dock.getY())) detour[0] = true;
         });
         h.succeedWhen(() -> {
             var beans = rig.items.inventory("output").getStackInSlot(0);
@@ -409,18 +433,29 @@ public final class ArboristTests {
         var tools = rig.items.inventory("cutting_tools");
         tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
         tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
-        // Supply the reserved seed after the tree has been selected, independent of the random leaf drop.
-        h.onEachTick(() -> {
-            var flight = ArboristProcessor.from(rig);
-            var dock = rig.getBlockPos().above();
-            if (!flight.next(dock).equals(dock) && level.getBlockState(root.above(3)).is(Blocks.OAK_LEAVES))
-                rig.items.inventory("seed_reserve").setStackInSlot(0, new ItemStack(Items.OAK_SAPLING));
-        });
+        var saplings = rig.items.inventory("saplings");
+        var output = rig.items.inventory("output");
+        require(saplings.getSlots() == 3 && output.getSlots() == 6, "Three sapling slots and six output slots");
+        require(!saplings.insertItem(0, new ItemStack(Items.STICK), false).isEmpty()
+            && !output.insertItem(0, new ItemStack(Items.OAK_LOG), false).isEmpty(), "Filter saplings and reject input to output");
+        saplings.insertItem(0, new ItemStack(Items.OAK_SAPLING), false);
+        saplings.insertItem(1, new ItemStack(Items.BIRCH_SAPLING, 63), false);
+        saplings.insertItem(2, new ItemStack(Items.SPRUCE_SAPLING, 64), false);
+        var loose = new ItemEntity(level, root.getX() + .5, root.getY() + 4.3, root.getZ() + .5, new ItemStack(Items.BIRCH_SAPLING, 4));
+        loose.setDeltaMovement(Vec3.ZERO);
+        loose.setNoGravity(true);
+        level.addFreshEntity(loose);
         rig.energy.setStored(400);
         h.succeedWhen(() -> {
             h.assertTrue(level.getBlockState(root).is(Blocks.OAK_SAPLING), "Waiting for the stump to be replanted");
-            require(rig.energy.stored() == 0 && rig.items.inventory("seed_reserve").getStackInSlot(0).isEmpty(),
+            require(rig.energy.stored() == 0 && saplings.getStackInSlot(0).isEmpty(),
                 "Four blocks were harvested and one seed was consumed");
+            int overflow = 0;
+            for (int i = 0; i < output.getSlots(); i++) {
+                var stack = output.getStackInSlot(i);
+                if (stack.is(Items.BIRCH_SAPLING)) overflow += stack.getCount();
+            }
+            require(saplings.getStackInSlot(1).getCount() == 64 && overflow == 3, "Fill saplings before general output");
             require(tools.getStackInSlot(0).getDamageValue() == 3 && tools.getStackInSlot(1).getDamageValue() == 1,
                 "Use the axe on trunks and leaf shears on the crown");
         });

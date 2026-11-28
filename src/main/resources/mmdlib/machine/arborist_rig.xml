@@ -4,13 +4,15 @@
   <appearance preset="model" model="industrial_overkill:block/arborist_rig_body"/>
   <visualizers range-color="#69AB71" work-color="#D98140"/>
   <feature id="upgrades" range-storage="upgrades"/>
+  <feature id="arborist_inventory_migration" type="industrial_overkill:arborist_inventory_migration"/>
   <storage>
     <items id="items">
       <slot id="axe/0" role="input" limit="1" item-tag="minecraft:axes" filter-processor="arborist"/>
       <slot id="leaf_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
       <slot id="containers/0" role="input" filter-processor="arborist"/>
       <slot id="fruit_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
-      <slots id="output" name="Tree Products" count="9" role="output"/>
+      <slots id="output" name="Tree Products" count="6" role="output"/>
+      <slots id="saplings" name="Saplings" count="3" role="storage" filter-processor="arborist"/>
       <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="4" role="manual" automation="false"/>
       <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="mmdlib:range_upgrades"/>
     </items>
@@ -54,7 +56,14 @@
             </cycle-button>
           </hbox>
         </vbox>
-        <inventory storage="output" columns="3" spacing="2" slot-tooltip="arborist.output"/>
+        <hbox spacing="2">
+          <inventory storage="saplings" columns="1" spacing="2">
+            <io:hinted-slot id="saplings_0" index="0" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+            <io:hinted-slot id="saplings_1" index="1" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+            <io:hinted-slot id="saplings_2" index="2" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
+          </inventory>
+          <inventory storage="output" columns="2" spacing="2" slot-tooltip="arborist.output"/>
+        </hbox>
       </hbox>
     </fill>
     <fill name="tanks">

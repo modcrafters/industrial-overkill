@@ -45,6 +45,7 @@ public final class IndustrialOverkill {
         AgriBrainScreen.register();
         net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot.register();
         AgriFertilizerMigration.register();
+        net.modcrafters.minecraft.industrialoverkill.arborist.ArboristInventoryMigration.register();
         FarmFluids.register(bus);
         bus.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::register);
         NeoForge.EVENT_BUS.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::reload);

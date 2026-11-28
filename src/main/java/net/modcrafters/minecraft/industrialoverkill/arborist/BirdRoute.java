@@ -3,6 +3,8 @@ package net.modcrafters.minecraft.industrialoverkill.arborist;
 import java.util.ArrayDeque;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -21,12 +23,15 @@ public final class BirdRoute {
     private final Map<BlockPos, BlockPos> parents = new HashMap<>();
     private final Map<BlockPos, Integer> costs = new HashMap<>();
     private final BlockPos goal;
+    private final BlockPos start;
     private final boolean adjacent;
     private final AABB bounds;
     private boolean finished;
+    private boolean checkedDirect;
 
     public BirdRoute(BlockPos start, BlockPos goal, boolean adjacent, AABB bounds) {
         this.goal = goal;
+        this.start = start;
         this.adjacent = adjacent;
         this.bounds = bounds;
         costs.put(start, 0);
@@ -34,6 +39,38 @@ public final class BirdRoute {
     }
 
     public boolean finished() { return finished; }
+
+    /** Prefer a single clear flight. The grid search supplies waypoints for a detour. */
+    public Deque<BlockPos> flight(BiPredicate<BlockPos, BlockPos> clear, int budget) {
+        if (!checkedDirect) {
+            checkedDirect = true;
+            var ends = new ArrayList<BlockPos>();
+            if (adjacent) {
+                for (var face : Direction.values()) ends.add(goal.relative(face));
+                ends.sort(Comparator.comparingDouble(start::distSqr));
+            } else ends.add(goal);
+            for (var end : ends) {
+                if (bounds.contains(Vec3.atCenterOf(end)) && clear.test(start, end)) {
+                    finished = true;
+                    return end.equals(start) ? new ArrayDeque<>() : new ArrayDeque<>(List.of(end));
+                }
+            }
+        }
+        var grid = advance(clear, budget);
+        if (grid == null || grid.isEmpty()) return grid;
+        var waypoints = new ArrayDeque<BlockPos>();
+        var from = start;
+        var previous = grid.removeFirst();
+        for (var cell : grid) {
+            if (!clear.test(from, cell)) {
+                waypoints.addLast(previous);
+                from = previous;
+            }
+            previous = cell;
+        }
+        waypoints.addLast(previous);
+        return waypoints;
+    }
 
     public Deque<BlockPos> advance(BiPredicate<BlockPos, BlockPos> clear, int budget) {
         while (budget-- > 0 && !frontier.isEmpty() && costs.size() < 8192) {

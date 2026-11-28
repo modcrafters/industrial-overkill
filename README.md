@@ -48,9 +48,11 @@ qualifies the tree. The rig follows its connected branches and crown across
 the boundary and uses the blocks' own loot tables. After each cut or fruit
 harvest it collects loose items in the surrounding 3×3×3 cube, including
 cocoa beans knocked off a jungle log. Excess items stay on the ground. Replanting uses
-matching sapling drops. Set `"wide_trunk": true` for species that can grow
-from four saplings in a 2×2 square. The rig can reserve up to four drops for
-that footprint. Both single and wide trees can use the same definition.
+matching saplings from the three-slot input/output column first, then from
+the six general output slots. Players and automation can stock the column,
+and harvested saplings overflow to general output when the column fills.
+Set `"wide_trunk": true` for species that can grow from four saplings in
+a 2×2 square. Both single and wide trees can use the same definition.
 
 When species share logs, the rig chooses the definition with the most matching
 leaves. Set `"requires_leaves": true` for variants such as azalea that can

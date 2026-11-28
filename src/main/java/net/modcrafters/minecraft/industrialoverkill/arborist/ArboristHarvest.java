@@ -39,7 +39,7 @@ final class ArboristHarvest {
     }
 
     static boolean pick(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after, ItemStack drop) {
-        return harvest(level, host, pos, state, after, host.resources().items("collecting_tools"), 1, drop, null, 0, false);
+        return harvest(level, host, pos, state, after, host.resources().items("collecting_tools"), 1, drop, null, -1);
     }
 
     static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockPos stump, BlockState state,
@@ -47,21 +47,32 @@ final class ArboristHarvest {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
         var tools = inventory.items("cutting_tools");
-        var seed = inventory.items("seed_reserve").peek(0);
-        boolean hasSeed = seed.is(tree.sapling().asItem());
+        ItemGroup seedSource = null;
+        int seedSlot = -1;
+        int available = 0;
+        if (replant) {
+            for (var group : List.of(inventory.items("saplings"), inventory.items("seed_reserve"), inventory.items("output"))) {
+                for (int i = 0; i < group.size(); i++) {
+                    if (!group.peek(i).is(tree.sapling().asItem()) || group.free(i) == 0) continue;
+                    if (seedSource == null) { seedSource = group; seedSlot = i; }
+                    available += group.free(i);
+                }
+                if (available >= seeds) break;
+            }
+        }
         int slot = 0;
         if (tree.canopy(state)) {
             // Natural leaf loot first, so shears cannot consume the whole crown before a sapling drops.
-            slot = tools.free(1) > 0 && (!replant || hasSeed && seed.getCount() >= seeds) ? 1 : -1;
+            slot = tools.free(1) > 0 && (!replant || available >= seeds) ? 1 : -1;
         }
         var replacement = Blocks.AIR.defaultBlockState();
-        boolean plant = replant && hasSeed && tree.plantingSite(level, pos, stump) && tree.sapling().defaultBlockState().canSurvive(level, pos);
+        boolean plant = seedSource != null && tree.plantingSite(level, pos, stump) && tree.sapling().defaultBlockState().canSurvive(level, pos);
         if (plant) replacement = tree.sapling().defaultBlockState();
-        return harvest(level, host, pos, state, replacement, tools, slot, null, replant ? tree : null, seeds, plant);
+        return harvest(level, host, pos, state, replacement, tools, slot, null, plant ? seedSource : null, seedSlot);
     }
 
     private static boolean harvest(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after,
-        ItemGroup tools, int slot, ItemStack fixedDrop, OrchardTree reserveFor, int seeds, boolean plant) {
+        ItemGroup tools, int slot, ItemStack fixedDrop, ItemGroup seedSource, int seedSlot) {
         if (level.captureBlockSnapshots || level.restoringBlockSnapshots || !level.getWorldBorder().isWithinBounds(pos)) return false;
         var player = FakePlayerFactory.get(level, PROFILE);
         if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
@@ -75,17 +86,12 @@ final class ArboristHarvest {
             if (CommonHooks.fireBlockBreak(level, player.gameMode.getGameModeForPlayer(), player, pos, state).isCanceled()
                 || host.removed() || level.getBlockState(pos) != state) return false;
             var drops = fixedDrop == null ? Block.getDrops(state, level, pos, null, player, tool) : List.of(fixedDrop);
-            var reserve = inventory.items("seed_reserve");
-            var output = inventory.items("output");
             try (var tx = inventory.begin()) {
+                if (seedSource != null && (!seedSource.peek(seedSlot).is(after.getBlock().asItem())
+                    || seedSource.extract(seedSlot, 1, tx) != 1)) return false;
                 for (var drop : drops) {
-                    var remainder = drop.copy();
-                    int needed = seeds - reserve.peek(0).getCount();
-                    if (reserveFor != null && needed > 0 && remainder.is(reserveFor.sapling().asItem()))
-                        remainder.shrink(reserve.insert(0, remainder.copyWithCount(Math.min(needed, remainder.getCount())), tx));
-                    if (!remainder.isEmpty() && output.insert(remainder, tx) != remainder.getCount()) return false;
+                    if (storeDrop(inventory, drop, tx) != drop.getCount()) return false;
                 }
-                if (plant && reserve.extract(0, 1, tx) != 1) return false;
                 if (slot >= 0 && (!ItemStack.matches(tools.peek(slot), tool) || !wear(level, tools, slot, tool, tx))) return false;
                 if (!pay(inventory, tx) || !level.setBlock(pos, after, Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS)) return false;
                 tx.commit();
@@ -103,12 +109,11 @@ final class ArboristHarvest {
     private static void collectDrops(ServerLevel level, MachineInventory inventory, BlockPos pos) {
         // Losing support (e.g. cocoa on a jungle log) spawns separate item entities during the block update.
         var area = new AABB(pos).inflate(1);
-        var output = inventory.items("output");
         for (var entity : level.getEntitiesOfClass(ItemEntity.class, area,
             item -> item.isAlive() && item.getTarget() == null && area.contains(item.position()))) {
             var stack = entity.getItem();
             try (var tx = inventory.begin()) {
-                int accepted = output.insert(stack, tx);
+                int accepted = storeDrop(inventory, stack, tx);
                 if (accepted == 0) continue;
                 tx.commit();
                 if (accepted == stack.getCount()) entity.discard();
@@ -117,13 +122,20 @@ final class ArboristHarvest {
         }
     }
 
-    static void releaseSeed(MachineInventory inventory) {
+    private static int storeDrop(MachineInventory inventory, ItemStack stack, MachineTx tx) {
+        int stored = TreeProducts.isSapling(stack) ? inventory.items("saplings").insert(stack, tx) : 0;
+        if (stored < stack.getCount())
+            stored += inventory.items("output").insert(stack.copyWithCount(stack.getCount() - stored), tx);
+        return stored;
+    }
+
+    static void releaseLegacySeed(MachineInventory inventory) {
         var reserve = inventory.items("seed_reserve");
         var seed = reserve.peek(0);
         if (seed.isEmpty()) return;
         try (var tx = inventory.begin()) {
-            if (inventory.items("output").insert(seed, tx) == seed.getCount()
-                && reserve.extract(0, seed.getCount(), tx) == seed.getCount()) tx.commit();
+            int stored = storeDrop(inventory, seed, tx);
+            if (stored > 0 && reserve.extract(0, stored, tx) == stored) tx.commit();
         }
     }
 

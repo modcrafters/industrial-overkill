@@ -12,6 +12,8 @@ import net.minecraft.core.HolderSet;
 import net.minecraft.core.RegistryCodecs;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -91,6 +93,11 @@ public final class TreeProducts {
 
     static List<OrchardTree> forLog(BlockState state) { return trees.logs.getOrDefault(state.getBlock(), List.of()); }
     static OrchardTree forSapling(ResourceLocation id) { return trees.saplings.get(id); }
+
+    static boolean isSapling(ItemStack stack) {
+        return stack.is(ItemTags.SAPLINGS) || stack.getItem() instanceof BlockItem plant
+            && plant.getBlock().builtInRegistryHolder().getData(TREES) != null;
+    }
 
     public static void register(RegisterDataMapTypesEvent event) {
         event.register(FRUIT);
