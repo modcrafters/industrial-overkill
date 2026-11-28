@@ -9,6 +9,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.repository.Pack;
+import net.minecraft.server.packs.repository.PackSource;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
@@ -29,8 +36,50 @@ import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 
 @GameTestHolder("industrial_overkill_agri")
+@EventBusSubscriber(modid = "industrial_overkill", bus = EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @SubscribeEvent
+    public static void treePack(AddPackFindersEvent event) {
+        event.addPackFinders(FarmSupplies.id("arborist_test_pack"), PackType.SERVER_DATA,
+            Component.literal("Arborist test trees"), PackSource.BUILT_IN, true, Pack.Position.TOP);
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 400)
+    public static void packDefinesBranchedTreeAndReplantsItsFourBases(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3);
+        var bases = List.of(root, root.south(), root.east(), root.south().east());
+        for (var base : bases) {
+            level.setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(base, Blocks.PUMPKIN.defaultBlockState());
+        }
+        var limb = root.east(2).above();
+        level.setBlockAndUpdate(limb, Blocks.HAY_BLOCK.defaultBlockState());
+        level.setBlockAndUpdate(limb.above(), Blocks.SPONGE.defaultBlockState());
+        level.setBlockAndUpdate(limb.above(2), Blocks.WET_SPONGE.defaultBlockState());
+        mode(h, rig, "cutting_1");
+        var tools = rig.items.inventory("cutting_tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        rig.energy.setStored(700);
+        var dock = rig.getBlockPos().above();
+        boolean[] supplied = {false};
+        h.onEachTick(() -> {
+            if (!supplied[0] && !ArboristProcessor.from(rig).next(dock).equals(dock)) {
+                rig.items.inventory("seed_reserve").setStackInSlot(0, new ItemStack(Items.AZURE_BLUET, 4));
+                supplied[0] = true;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(bases.stream().allMatch(p -> level.getBlockState(p).is(Blocks.AZURE_BLUET)), "Replant the defined sapling at all four bases");
+            require(level.isEmptyBlock(limb) && level.isEmptyBlock(limb.above()) && level.isEmptyBlock(limb.above(2))
+                && tools.getStackInSlot(0).getDamageValue() == 5 && tools.getStackInSlot(1).getDamageValue() == 2
+                && rig.energy.stored() == 0, "Harvest both tagged logs and both propertyless leaf blocks");
+        });
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 290)
     public static void perchedScanFollowsTheGearboxWorkClock(GameTestHelper h) {
         var rig = place(h);

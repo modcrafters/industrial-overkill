@@ -37,29 +37,29 @@ final class ArboristHarvest {
     }
 
     static boolean pick(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after, ItemStack drop) {
-        return harvest(level, host, pos, state, after, host.resources().items("collecting_tools"), 1, drop, null, false);
+        return harvest(level, host, pos, state, after, host.resources().items("collecting_tools"), 1, drop, null, 0, false);
     }
 
     static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockPos stump, BlockState state,
-        OrchardTree tree, boolean replant) {
+        OrchardTree tree, boolean replant, int seeds) {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
         var tools = inventory.items("cutting_tools");
         var seed = inventory.items("seed_reserve").peek(0);
-        boolean hasSeed = seed.is(tree.sapling.asItem());
+        boolean hasSeed = seed.is(tree.sapling().asItem());
         int slot = 0;
         if (tree.canopy(state)) {
             // Natural leaf loot first, so shears cannot consume the whole crown before a sapling drops.
-            slot = tools.free(1) > 0 && (!replant || hasSeed) ? 1 : -1;
+            slot = tools.free(1) > 0 && (!replant || hasSeed && seed.getCount() >= seeds) ? 1 : -1;
         }
         var replacement = Blocks.AIR.defaultBlockState();
-        boolean plant = pos.equals(stump) && replant && hasSeed && tree.sapling.defaultBlockState().canSurvive(level, stump);
-        if (plant) replacement = tree.sapling.defaultBlockState();
-        return harvest(level, host, pos, state, replacement, tools, slot, null, replant ? tree : null, plant);
+        boolean plant = replant && hasSeed && tree.plantingSite(level, pos, stump) && tree.sapling().defaultBlockState().canSurvive(level, pos);
+        if (plant) replacement = tree.sapling().defaultBlockState();
+        return harvest(level, host, pos, state, replacement, tools, slot, null, replant ? tree : null, seeds, plant);
     }
 
     private static boolean harvest(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after,
-        ItemGroup tools, int slot, ItemStack fixedDrop, OrchardTree reserveFor, boolean plant) {
+        ItemGroup tools, int slot, ItemStack fixedDrop, OrchardTree reserveFor, int seeds, boolean plant) {
         if (level.captureBlockSnapshots || level.restoringBlockSnapshots || !level.getWorldBorder().isWithinBounds(pos)) return false;
         var player = FakePlayerFactory.get(level, PROFILE);
         if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
@@ -78,8 +78,9 @@ final class ArboristHarvest {
             try (var tx = inventory.begin()) {
                 for (var drop : drops) {
                     var remainder = drop.copy();
-                    if (reserveFor != null && remainder.is(reserveFor.sapling.asItem()) && reserve.peek(0).isEmpty())
-                        remainder.shrink(reserve.insert(0, remainder.copyWithCount(1), tx));
+                    int needed = seeds - reserve.peek(0).getCount();
+                    if (reserveFor != null && needed > 0 && remainder.is(reserveFor.sapling().asItem()))
+                        remainder.shrink(reserve.insert(0, remainder.copyWithCount(Math.min(needed, remainder.getCount())), tx));
                     if (!remainder.isEmpty() && output.insert(remainder, tx) != remainder.getCount()) return false;
                 }
                 if (plant && reserve.extract(0, 1, tx) != 1) return false;

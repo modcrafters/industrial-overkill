@@ -25,6 +25,36 @@ On Windows, use `gradlew.bat` in place of `./gradlew`. `build` includes the serv
 GameTests; output jars are written to `build/libs/`. Use `./gradlew runClient` for
 a development client. The optional local MMDLib workflow is described below.
 
+## Arborist Rig tree definitions
+
+Add entries to `data/industrial_overkill/data_maps/block/arborist_trees.json`
+in your datapack, then run `/reload`. Each key is the sapling **block** the rig
+plants. Both `logs` and `leaves` accept a list of block IDs or one block tag.
+For example, a mod providing maple could add this entry.
+
+```json
+{
+  "values": {
+    "example:maple_sapling": {
+      "logs": "#example:maple_tree_logs",
+      "leaves": ["example:maple_leaves", "example:red_maple_leaves"]
+    }
+  }
+}
+```
+
+Include the blocks a tree actually grows. The rig follows connected branches
+inside its work area and uses the blocks' own loot tables. Replanting uses
+matching sapling drops. Set `"wide_trunk": true` for species that can grow
+from four saplings in a 2×2 square. The rig can reserve up to four drops for
+that footprint. Both single and wide trees can use the same definition.
+
+When species share logs, the rig chooses the definition with the most matching
+leaves. Set `"requires_leaves": true` for variants such as azalea that can
+only be distinguished from a bare oak by their foliage. The rig checks up to
+512 connected log blocks and 2,048 leaf blocks per candidate, and follows leaves
+up to six face-connected steps from the wood.
+
 ## Agri-Brain foundation
 
 Craft Agri-Brain with iron ingots in the four corners, an iron hoe at the top,

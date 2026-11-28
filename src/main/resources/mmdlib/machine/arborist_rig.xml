@@ -11,7 +11,7 @@
       <slot id="containers/0" role="input" filter-processor="arborist"/>
       <slot id="fruit_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
       <slots id="output" name="Tree Products" count="9" role="output"/>
-      <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="1" role="manual" automation="false"/>
+      <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="4" role="manual" automation="false"/>
       <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="mmdlib:range_upgrades"/>
     </items>
     <fluids id="fluids">

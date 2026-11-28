@@ -14,12 +14,16 @@ import net.minecraft.world.phys.Vec3;
 /** A collecting visit follows one vertical trunk and the products attached to it. */
 record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
     static boolean trunk(BlockState state) {
-        return state.is(BlockTags.LOGS) || state.getBlockHolder().getData(TreeProducts.SAP) != null;
+        return state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty() || state.getBlockHolder().getData(TreeProducts.SAP) != null;
+    }
+
+    private static boolean sameWood(BlockState base, BlockState other) {
+        return other.is(base.getBlock()) || TreeProducts.forLog(base).stream().anyMatch(tree -> tree.trunk(other));
     }
 
     static BlockPos root(Level level, BlockPos log) {
-        var block = level.getBlockState(log).getBlock();
-        while (!level.isOutsideBuildHeight(log.below()) && level.getBlockState(log.below()).is(block)) log = log.below();
+        var block = level.getBlockState(log);
+        while (!level.isOutsideBuildHeight(log.below()) && sameWood(block, level.getBlockState(log.below()))) log = log.below();
         return log;
     }
 
@@ -40,9 +44,8 @@ record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
         var fruits = new ArrayList<BlockPos>();
         var base = level.getBlockState(root);
         if (!trunk(base)) return new TreeVisit(root, List.of(), ripe(base) ? List.of(root) : List.of());
-        var wood = base.getBlock();
-        boolean rooted = level.getBlockState(root.below()).is(BlockTags.DIRT);
-        for (var log = root; bounds.contains(Vec3.atCenterOf(log)) && level.getBlockState(log).is(wood); log = log.above()) {
+        boolean rooted = level.getBlockState(root.below()).is(BlockTags.DIRT) || TreeProducts.forLog(base).stream().anyMatch(t -> t.rooted(level, root));
+        for (var log = root; bounds.contains(Vec3.atCenterOf(log)) && sameWood(base, level.getBlockState(log)); log = log.above()) {
             var state = level.getBlockState(log);
             if (rooted && state.getBlockHolder().getData(TreeProducts.SAP) != null) taps.add(log);
             if (ripe(state)) fruits.add(log);

@@ -47,6 +47,7 @@ public final class IndustrialOverkill {
         AgriFertilizerMigration.register();
         FarmFluids.register(bus);
         bus.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::register);
+        NeoForge.EVENT_BUS.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::reload);
         CourierOccupantLoot.register(bus);
         RanchAddons.register(bus);
         FarmRecipeBooks.register();
