@@ -154,7 +154,7 @@ public final class RockStewClientSmoke {
                                 "Factory inherits its top and bottom and overrides its horizontal faces: " + facing + "/" + side);
                         }
                         var overlays = rotatedModel.getQuads(rotatedState, null, net.minecraft.util.RandomSource.create(0), data, null);
-                        check(overlays.size() == (paused ? 5 : 12), "Independent progress and activity overlays coexist");
+                        check(overlays.size() == (paused ? 5 : 11), "Independent progress and activity overlays coexist");
                         var mixing = overlays.stream().filter(q -> q.getSprite().contents().name()
                             .getPath().equals("block/resource/rock_stew/mixing")).toList();
                         check(mixing.size() == (paused ? 0 : 1), "Mixing appears only during production");
@@ -172,11 +172,10 @@ public final class RockStewClientSmoke {
                                 .map(quad -> quad.getDirection()).collect(java.util.stream.Collectors.toSet());
                             check(poweredFaces.equals(java.util.EnumSet.of(facing, facing.getOpposite(), facing.getClockWise(), facing.getCounterClockWise())),
                                 "Powered casing lights and front strip follow the horizontal faces");
-                            var roofLights = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP
-                                && fullBright(quad)).map(quad -> quad.getSprite().contents().name().getPath())
-                                .collect(java.util.stream.Collectors.toSet());
-                            check(roofLights.equals(java.util.Set.of("block/resource/_base/top_powered",
-                                "block/resource/rock_stew/powered_top")), "The base ring and factory roof indicators both light up");
+                            var roofLights = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP).toList();
+                            check(roofLights.size() == 1 && fullBright(roofLights.getFirst())
+                                && roofLights.getFirst().getSprite().contents().name().getPath().equals("block/resource/_base/top_powered"),
+                                "The resource casing ring is the only powered overlay on the lid");
                         }
                         var actualFrames = new java.util.ArrayList<Integer>();
                         for (var light : stageLights) {
