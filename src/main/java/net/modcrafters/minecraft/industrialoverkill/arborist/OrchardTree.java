@@ -20,11 +20,12 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timber) {
-    private static final int MAX_LOGS = 512, MAX_LEAVES = 2048, LEAF_REACH = 6;
+    static final int MAX_TREE_BLOCKS = 512;
+    // Include nearby competing trunks and foliage when deciding which tree owns a branch.
+    private static final int MAX_SEARCH_BLOCKS = 2 * MAX_TREE_BLOCKS;
+    private static final int LEAF_REACH = 6;
 
     boolean trunk(BlockState state) { return state.is(timber.logs()); }
 
@@ -37,12 +38,12 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         return !trunk(soil) && (soil.is(BlockTags.DIRT) || (!soil.isAir() && sapling.defaultBlockState().canSurvive(level, pos)));
     }
 
-    private Set<BlockPos> bases(Level level, BlockPos root, AABB bounds) {
+    private Set<BlockPos> bases(Level level, BlockPos root) {
         if (timber.wideTrunk()) {
             for (int x = -1; x <= 0; x++) for (int z = -1; z <= 0; z++) {
                 var corner = root.offset(x, 0, z);
                 var square = Set.of(corner, corner.east(), corner.south(), corner.east().south());
-                if (square.stream().allMatch(p -> bounds.contains(Vec3.atCenterOf(p)) && level.hasChunkAt(p)
+                if (square.stream().allMatch(p -> level.hasChunkAt(p)
                     && trunk(level.getBlockState(p)) && rooted(level, p))) return square;
             }
         }
@@ -59,18 +60,19 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         static final Plan EMPTY = new Plan(List.of(), 0);
     }
 
-    Plan plan(Level level, BlockPos root, AABB bounds) {
+    Plan plan(Level level, BlockPos root) {
         if (!rooted(level, root)) return Plan.EMPTY;
-        var bases = bases(level, root, bounds);
+        var bases = bases(level, root);
         var connected = new LinkedHashSet<BlockPos>();
         var queue = new ArrayDeque<BlockPos>();
         connected.add(root);
         queue.add(root);
         while (!queue.isEmpty()) {
             for (var p : neighbors(queue.removeFirst())) {
-                if (!bounds.contains(Vec3.atCenterOf(p)) || connected.contains(p) || !level.hasChunkAt(p)
-                    || !trunk(level.getBlockState(p))) continue;
-                if (connected.size() == MAX_LOGS) return Plan.EMPTY;
+                if (connected.contains(p)) continue;
+                if (!level.hasChunkAt(p)) return Plan.EMPTY;
+                if (!trunk(level.getBlockState(p))) continue;
+                if (connected.size() == MAX_SEARCH_BLOCKS) return Plan.EMPTY;
                 connected.add(p);
                 queue.add(p);
             }
@@ -85,7 +87,7 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
             for (var log = p; connected.contains(log); log = log.above()) shaft.add(log);
         }
         var logs = owned(connected, ours, others, OrchardTree::neighbors);
-        if (!logs.contains(root)) return Plan.EMPTY;
+        if (!logs.contains(root) || logs.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
         var depth = new HashMap<BlockPos, Integer>();
         var competing = new HashSet<BlockPos>();
         var edge = new HashSet<BlockPos>();
@@ -97,15 +99,15 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
             var at = queue.removeFirst();
             int distance = depth.get(at);
             for (var p : faces(at)) {
-                if (!level.hasChunkAt(p)) continue;
+                if (!level.hasChunkAt(p)) return Plan.EMPTY;
                 var state = level.getBlockState(p);
                 if (distance > 0 && !logs.contains(p) && (state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty())) {
                     competing.add(at);
                 }
-                if (distance >= LEAF_REACH || depth.containsKey(p) || !bounds.contains(Vec3.atCenterOf(p)) || !canopy(state)) continue;
+                if (distance >= LEAF_REACH || depth.containsKey(p) || !canopy(state)) continue;
                 int next = distance + 1;
                 if (state.getOptionalValue(BlockStateProperties.DISTANCE).orElse(next) < next) continue;
-                if (depth.size() - logs.size() >= MAX_LEAVES) return Plan.EMPTY;
+                if (connected.size() + depth.size() - logs.size() >= MAX_SEARCH_BLOCKS) return Plan.EMPTY;
                 depth.put(p, next);
                 if (next == 1) edge.add(p);
                 queue.add(p);
@@ -113,6 +115,7 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         }
         depth.keySet().removeAll(logs);
         var leaves = owned(depth.keySet(), edge, competing, OrchardTree::faces);
+        if (logs.size() + leaves.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
         if (leaves.isEmpty() && (timber.needsLeaves() || logs.size() < 2 || !ours.containsAll(logs))) return Plan.EMPTY;
         var blocks = new ArrayList<>(leaves);
         blocks.sort(Comparator.comparingInt((BlockPos p) -> depth.get(p)).reversed().thenComparing(BlockPos::compareTo));

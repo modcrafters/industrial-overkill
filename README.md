@@ -43,17 +43,21 @@ For example, a mod providing maple could add this entry.
 }
 ```
 
-Include the blocks a tree actually grows. The rig follows connected branches
-inside its work area and uses the blocks' own loot tables. Replanting uses
+Include the blocks a tree actually grows. A rooted trunk inside the work area
+qualifies the tree. The rig follows its connected branches and crown across
+the boundary and uses the blocks' own loot tables. After each cut or fruit
+harvest it collects loose items in the surrounding 3×3×3 cube, including
+cocoa beans knocked off a jungle log. Excess items stay on the ground. Replanting uses
 matching sapling drops. Set `"wide_trunk": true` for species that can grow
 from four saplings in a 2×2 square. The rig can reserve up to four drops for
 that footprint. Both single and wide trees can use the same definition.
 
 When species share logs, the rig chooses the definition with the most matching
 leaves. Set `"requires_leaves": true` for variants such as azalea that can
-only be distinguished from a bare oak by their foliage. The rig checks up to
-512 connected log blocks and 2,048 leaf blocks per candidate, and follows leaves
-up to six face-connected steps from the wood.
+only be distinguished from a bare oak by their foliage. The rig accepts up to
+512 logs and leaves combined per tree and follows leaves up to six face-connected
+steps from the wood. It skips oversized trees before cutting. When crowns or
+branches touch, it can inspect up to 1,024 connected blocks to determine ownership.
 
 ## Agri-Brain foundation
 

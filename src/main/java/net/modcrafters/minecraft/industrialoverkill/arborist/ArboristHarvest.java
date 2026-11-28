@@ -6,11 +6,13 @@ import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
@@ -90,10 +92,28 @@ final class ArboristHarvest {
             }
             level.levelEvent(2001, pos, Block.getId(state));
             level.gameEvent(player, after.isAir() ? GameEvent.BLOCK_DESTROY : GameEvent.BLOCK_CHANGE, pos);
+            collectDrops(level, inventory, pos);
             return true;
         } finally {
             player.setItemInHand(InteractionHand.MAIN_HAND, hand);
             player.setPos(before);
+        }
+    }
+
+    private static void collectDrops(ServerLevel level, MachineInventory inventory, BlockPos pos) {
+        // Losing support (e.g. cocoa on a jungle log) spawns separate item entities during the block update.
+        var area = new AABB(pos).inflate(1);
+        var output = inventory.items("output");
+        for (var entity : level.getEntitiesOfClass(ItemEntity.class, area,
+            item -> item.isAlive() && item.getTarget() == null && area.contains(item.position()))) {
+            var stack = entity.getItem();
+            try (var tx = inventory.begin()) {
+                int accepted = output.insert(stack, tx);
+                if (accepted == 0) continue;
+                tx.commit();
+                if (accepted == stack.getCount()) entity.discard();
+                else entity.setItem(stack.copyWithCount(stack.getCount() - accepted));
+            }
         }
     }
 

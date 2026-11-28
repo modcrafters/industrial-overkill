@@ -209,7 +209,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         if (!state.get(tree).isEmpty() && !enabled(host, Job.CUT)) suspendCut();
         if (state.get(cutting) != 1 || state.get(tree).isEmpty()) ArboristHarvest.releaseSeed(host.resources());
         boolean powered = host.resources().energy("energy").stored() >= ACTION_FE;
-        if (target != null && target.job != Job.RETURN && (!powered || !bounds.contains(Vec3.atCenterOf(target.pos))
+        if (target != null && target.job != Job.RETURN && (!powered || !rootInRange(target, bounds)
             || !enabled(host, target.job))) {
             resetRoute();
             syncFlight(host);
@@ -219,7 +219,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (powered && !state.get(tree).isEmpty()) target = cutTarget(level, bounds);
             while (powered && target == null && !collection.isEmpty()) {
                 var candidate = collection.removeFirst();
-                if (enabled(host, candidate.job) && bounds.contains(Vec3.atCenterOf(candidate.pos))) target = candidate;
+                if (enabled(host, candidate.job) && rootInRange(candidate, bounds)) target = candidate;
             }
             if (target == null && !at.equals(dock)) target = available(level, Job.RETURN, dock);
             if (target == null) {
@@ -235,7 +235,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         boolean newRoute = route == null;
         if (newRoute) {
             if (search == null) {
-                var flightBounds = bounds.minmax(new AABB(dock)).minmax(new AABB(at)).inflate(2);
+                var flightBounds = bounds.minmax(new AABB(dock)).minmax(new AABB(at)).minmax(new AABB(target.pos)).inflate(2);
                 search = new BirdRoute(at, target.pos, target.job != Job.RETURN, flightBounds);
             }
             route = search.advance((a, b) -> open(level, a, b), 96);
@@ -300,6 +300,11 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("collecting_tools").free(0) > 0;
             case RETURN -> true;
         };
+    }
+
+    private boolean rootInRange(Target job, AABB bounds) {
+        var anchor = job.job == Job.CUT ? job.pos : visitRoot;
+        return anchor != null && bounds.contains(Vec3.atCenterOf(anchor));
     }
 
     private Target available(ServerLevel level, Job job, BlockPos pos) {
@@ -369,18 +374,18 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (TreeVisit.trunk(state) && level.getBlockState(cell.below()).is(state.getBlock())) continue;
             if (cut) {
                 var kinds = TreeProducts.forLog(state);
-                if (!kinds.isEmpty() && selectCut(level, cell, kinds, bounds)) return;
+                if (!kinds.isEmpty() && selectCut(level, cell, kinds)) return;
             } else {
                 var stump = TreeVisit.collectingRoot(level, cell, state);
                 if (stump != null && bounds.contains(Vec3.atCenterOf(stump))) {
-                    selectProducts(level, stump, bounds, tap, pick);
+                    selectProducts(level, stump, tap, pick);
                     if (!collection.isEmpty()) return;
                 }
             }
         }
     }
 
-    private boolean selectCut(ServerLevel level, BlockPos stump, List<OrchardTree> kinds, AABB bounds) {
+    private boolean selectCut(ServerLevel level, BlockPos stump, List<OrchardTree> kinds) {
         if (available(level, Job.CUT, stump) == null) return false;
         var saved = new ArrayList<>(variables.get(deferredCuts));
         var previous = saved.stream().filter(c -> c.root.equals(stump) && kinds.stream().anyMatch(k -> k.id().equals(c.species))).findFirst();
@@ -396,7 +401,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             kind = null;
             var best = OrchardTree.Plan.EMPTY;
             for (var candidate : kinds) {
-                var plan = candidate.plan(level, stump, bounds);
+                var plan = candidate.plan(level, stump);
                 if (!plan.blocks().isEmpty() && (kind == null || plan.leaves() > best.leaves())) {
                     best = plan;
                     kind = candidate;
@@ -412,8 +417,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         return true;
     }
 
-    private void selectProducts(ServerLevel level, BlockPos stump, AABB bounds, boolean tap, boolean pick) {
-        var visit = TreeVisit.inspect(level, stump, bounds);
+    private void selectProducts(ServerLevel level, BlockPos stump, boolean tap, boolean pick) {
+        var visit = TreeVisit.inspect(level, stump);
         visitRoot = stump;
         if (tap && SapCooldowns.in(level).ready(stump, level.getGameTime())) {
             for (var point : visit.taps()) {
@@ -440,7 +445,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private Target cutTarget(ServerLevel level, AABB bounds) {
         var kind = TreeProducts.forSapling(variables.get(species));
         var stump = variables.get(root);
-        if (!level.hasChunkAt(stump) || variables.get(tree).stream().anyMatch(pos -> !bounds.contains(Vec3.atCenterOf(pos)))) {
+        if (!level.hasChunkAt(stump) || !bounds.contains(Vec3.atCenterOf(stump))) {
             suspendCut();
             return null;
         }
@@ -479,11 +484,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         return pending.isEmpty() || attempts > 0;
     }
 
-    private boolean belongsToVisit(ServerLevel level, ProcessorMachine host, BlockPos pos, Job job) {
+    private boolean belongsToVisit(ServerLevel level, BlockPos pos, Job job) {
         if (visitRoot == null || !level.hasChunkAt(visitRoot)
             || !visitRoot.equals(TreeVisit.collectingRoot(level, visitRoot, level.getBlockState(visitRoot)))) return false;
-        var bounds = workingArea().bounds(host.position(), host.blockState().getValue(BlockStateProperties.HORIZONTAL_FACING));
-        var visit = TreeVisit.inspect(level, visitRoot, bounds);
+        var visit = TreeVisit.inspect(level, visitRoot);
         return (job == Job.TAP ? visit.taps() : visit.fruits()).contains(pos);
     }
 
@@ -492,7 +496,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         var state = level.getBlockState(pos);
         switch (target.job) {
             case PICK -> {
-                if (!belongsToVisit(level, host, pos, Job.PICK)) return false;
+                if (!belongsToVisit(level, pos, Job.PICK)) return false;
                 var rule = state.getBlockHolder().getData(TreeProducts.FRUIT);
                 var after = rule == null ? null : rule.pick(state);
                 return after != null && ArboristHarvest.pick(level, host, pos, state, after, rule.drop());
@@ -500,7 +504,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case TAP -> {
                 var rule = state.getBlockHolder().getData(TreeProducts.SAP);
                 var cooldowns = SapCooldowns.in(level);
-                if (rule == null || !belongsToVisit(level, host, pos, Job.TAP)
+                if (rule == null || !belongsToVisit(level, pos, Job.TAP)
                     || !cooldowns.ready(visitRoot, level.getGameTime()) || !ArboristHarvest.tap(level, host, pos, rule)) return false;
                 collection.removeIf(candidate -> candidate.job == Job.TAP);
                 cooldowns.tapped(visitRoot, level.getGameTime() + rule.cooldown());

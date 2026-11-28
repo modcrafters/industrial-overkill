@@ -18,6 +18,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CocoaBlock;
@@ -39,6 +40,43 @@ import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 @EventBusSubscriber(modid = "industrial_overkill", bus = EventBusSubscriber.Bus.MOD)
 @PrefixGameTestTemplate(false)
 public final class ArboristTests {
+    @GameTest(template = "gym_empty", timeoutTicks = 400)
+    public static void cutsOverhangingJungleAndCollectsDetachedCocoa(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3).east(3);
+        var branch = root.above(3).east();
+        level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+        for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), Blocks.JUNGLE_LOG.defaultBlockState());
+        level.setBlockAndUpdate(branch, Blocks.JUNGLE_LOG.defaultBlockState());
+        level.setBlockAndUpdate(branch.above(), Blocks.JUNGLE_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        level.setBlockAndUpdate(root.above().east(), Blocks.COCOA.defaultBlockState()
+            .setValue(CocoaBlock.FACING, Direction.WEST).setValue(CocoaBlock.AGE, 2));
+        var neighbor = root.east(3);
+        growOak(level, neighbor);
+
+        mode(h, rig, "cutting_2");
+        var tools = rig.items.inventory("cutting_tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        rig.energy.setStored(500);
+        var output = rig.items.inventory("output");
+        output.setStackInSlot(0, new ItemStack(Items.COCOA_BEANS, 62));
+        output.setStackInSlot(1, new ItemStack(Items.JUNGLE_LOG, 60));
+        output.setStackInSlot(2, new ItemStack(Items.JUNGLE_LEAVES, 63));
+        for (int slot = 3; slot < output.getSlots(); slot++) output.setStackInSlot(slot, new ItemStack(Items.STONE, 64));
+        h.succeedWhen(() -> {
+            h.assertTrue(level.isEmptyBlock(root), "Finish the jungle tree rooted on the work-area boundary");
+            require(level.isEmptyBlock(branch) && level.isEmptyBlock(branch.above()) && !level.isEmptyBlock(neighbor),
+                "Follow the overhang and leave the neighboring tree standing");
+            require(output.getStackInSlot(0).getCount() == 64 && output.getStackInSlot(1).getCount() == 64
+                && output.getStackInSlot(2).getCount() == 64, "Store two detached beans, four logs, and one leaf");
+            int loose = level.getEntitiesOfClass(ItemEntity.class, new AABB(root).inflate(3),
+                item -> item.getItem().is(Items.COCOA_BEANS)).stream().mapToInt(item -> item.getItem().getCount()).sum();
+            require(loose == 1, "Keep the bean that did not fit in the world exactly once");
+        });
+    }
+
     @SubscribeEvent
     public static void treePack(AddPackFindersEvent event) {
         event.addPackFinders(FarmSupplies.id("arborist_test_pack"), PackType.SERVER_DATA,

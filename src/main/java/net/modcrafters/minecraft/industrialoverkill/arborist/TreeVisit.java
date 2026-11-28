@@ -8,8 +8,6 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.Vec3;
 
 /** A collecting visit follows one vertical trunk and the products attached to it. */
 record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
@@ -39,19 +37,21 @@ record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
         return pos;
     }
 
-    static TreeVisit inspect(Level level, BlockPos root, AABB bounds) {
+    static TreeVisit inspect(Level level, BlockPos root) {
         var taps = new ArrayList<BlockPos>();
         var fruits = new ArrayList<BlockPos>();
         var base = level.getBlockState(root);
         if (!trunk(base)) return new TreeVisit(root, List.of(), ripe(base) ? List.of(root) : List.of());
         boolean rooted = level.getBlockState(root.below()).is(BlockTags.DIRT) || TreeProducts.forLog(base).stream().anyMatch(t -> t.rooted(level, root));
-        for (var log = root; bounds.contains(Vec3.atCenterOf(log)) && sameWood(base, level.getBlockState(log)); log = log.above()) {
+        for (int height = 0; height < OrchardTree.MAX_TREE_BLOCKS; height++) {
+            var log = root.above(height);
+            if (level.isOutsideBuildHeight(log) || !sameWood(base, level.getBlockState(log))) break;
             var state = level.getBlockState(log);
             if (rooted && state.getBlockHolder().getData(TreeProducts.SAP) != null) taps.add(log);
             if (ripe(state)) fruits.add(log);
             for (var side : Direction.Plane.HORIZONTAL) {
                 var pos = log.relative(side);
-                if (!bounds.contains(Vec3.atCenterOf(pos)) || !level.hasChunkAt(pos)) continue;
+                if (!level.hasChunkAt(pos)) continue;
                 var product = level.getBlockState(pos);
                 if (ripe(product) && attached(product, side)) fruits.add(pos);
             }
