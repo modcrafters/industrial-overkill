@@ -52,8 +52,8 @@
             <io:hinted-slot id="arborist_bottles" index="2" item="minecraft:glass_bottle" tooltip="arborist.bottles"/>
           </inventory>
           <hbox spacing="2">
-            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#777777" tooltip="arborist.reserved"/>
-            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#777777" tooltip="arborist.reserved"/>
+            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#DDDDDD" tooltip="arborist.reserved"/>
+            <sprite sprite="mmdlib:slot" width="18" height="18" tint="#DDDDDD" tooltip="arborist.reserved"/>
           </hbox>
         </vbox>
         <inventory storage="saplings" columns="1" spacing="2">

@@ -24,9 +24,12 @@ import net.neoforged.neoforge.client.event.ModelEvent;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
+import net.modcrafters.minecraft.industrialoverkill.arborist.CollectionModeButton;
 import net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot;
 import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
+import zone.moddev.mc.lib.gui.client.ButtonRenderer;
+import zone.moddev.mc.lib.gui.client.ElementDrawing;
 import zone.moddev.mc.lib.gui.client.ElementRenderers;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
@@ -62,17 +65,42 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
 
     @SubscribeEvent
     public static void screen(FMLClientSetupEvent event) {
-        event.enqueueWork(() -> ElementRenderers.GLOBAL.registerForeground(CuttingSlot.class, (slot, context) -> {
-            var access = context.access();
-            var mode = access.find("cutting_mode").map(button -> access.value(button, false)).orElse(null);
-            if (!(mode instanceof Number n) || n.intValue() != 0) return;
-            var graphics = context.graphics();
-            var rect = context.bounds();
-            graphics.pose().pushPose();
-            graphics.pose().translate(0, 0, 250);
-            graphics.fill(rect.x() + 1, rect.y() + 1, rect.right() - 1, rect.bottom() - 1, 0x70505050);
-            graphics.pose().popPose();
-        }));
+        event.enqueueWork(() -> {
+            ElementRenderers.GLOBAL.register(CollectionModeButton.class, WoodpeckerRenderer::drawCollectionMode);
+            ElementRenderers.GLOBAL.registerForeground(CuttingSlot.class, WoodpeckerRenderer::shadeCuttingSlot);
+        });
+    }
+
+    private static void drawCollectionMode(CollectionModeButton button, ElementRenderers.Context context) {
+        if (button.enabled(context.access().state())) {
+            ButtonRenderer.draw(button, context);
+            return;
+        }
+        var graphics = context.graphics();
+        var rect = context.bounds();
+        graphics.fill(rect.x(), rect.y(), rect.right(), rect.bottom(), 0xffababab);
+        graphics.renderOutline(rect.x(), rect.y(), rect.width(), rect.height(), 0xff858585);
+        button.iconFor(context.value()).ifPresent(icon -> {
+            graphics.setColor(1, 1, 1, .8f);
+            try {
+                ElementDrawing.blit(graphics, icon, rect.x() + (rect.width() - 16) / 2,
+                    rect.y() + (rect.height() - 16) / 2, 16, 16);
+            } finally {
+                graphics.setColor(1, 1, 1, 1);
+            }
+        });
+    }
+
+    private static void shadeCuttingSlot(CuttingSlot slot, ElementRenderers.Context context) {
+        var access = context.access();
+        var mode = access.find("cutting_mode").map(button -> access.value(button, false)).orElse(null);
+        if (!(mode instanceof Number n) || n.intValue() != 0) return;
+        var graphics = context.graphics();
+        var rect = context.bounds();
+        graphics.pose().pushPose();
+        graphics.pose().translate(0, 0, 250);
+        graphics.fill(rect.x() + 1, rect.y() + 1, rect.right() - 1, rect.bottom() - 1, 0x55b4b4b4);
+        graphics.pose().popPose();
     }
 
     @SubscribeEvent
