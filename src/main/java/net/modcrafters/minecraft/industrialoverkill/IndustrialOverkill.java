@@ -19,6 +19,7 @@ import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainScreen;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriFertilizerMigration;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriPellets;
+import net.modcrafters.minecraft.industrialoverkill.bed.PlantingBedEntity;
 import net.modcrafters.minecraft.industrialoverkill.courier.CourierOccupantLoot;
 import net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
@@ -43,6 +44,7 @@ public final class IndustrialOverkill {
         SOUNDS.register(bus);
         FarmSupplies.register(bus);
         AgriBrainScreen.register();
+        PlantingBedEntity.register(bus);
         net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot.register();
         net.modcrafters.minecraft.industrialoverkill.arborist.ArboristModeButton.register();
         AgriFertilizerMigration.register();

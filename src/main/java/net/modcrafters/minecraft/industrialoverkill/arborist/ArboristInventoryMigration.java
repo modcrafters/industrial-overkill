@@ -8,6 +8,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Unit;
+import net.modcrafters.minecraft.industrialoverkill.upgrade.AutomationGroupMigration;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories.Address;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureTypes;
@@ -15,7 +16,6 @@ import zone.moddev.mc.lib.machine.feature.FeatureHost;
 import zone.moddev.mc.lib.machine.feature.MachineFeature;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
-import zone.moddev.mc.lib.api.automation.AutomationInventory;
 
 public final class ArboristInventoryMigration implements MachineFeature<Unit> {
     private final String key;
@@ -57,8 +57,7 @@ public final class ArboristInventoryMigration implements MachineFeature<Unit> {
         if (collectors.getInt("Size") == 2) collectors.putInt("Size", 3);
         normalizeSlotIds(inventories, "cutting_tools", List.of("axe/0", "leaf_shears/0"));
         normalizeSlotIds(inventories, "collecting_tools", List.of("containers/0", "fruit_shears/0", "bottles/0"));
-        mergeAutomation(copy.getCompound("automation"));
-        return copy;
+        return AutomationGroupMigration.mergeInputs(copy, "tools", "collecting_tools", "cutting_tools");
     }
 
     // MMDLib's layout migration recognizes positional IDs. Translate only known old member IDs.
@@ -73,46 +72,6 @@ public final class ArboristInventoryMigration implements MachineFeature<Unit> {
                     entry.putString("SlotId", group + "/" + slot);
                 }
             }
-        }
-    }
-
-    private static void mergeAutomation(CompoundTag automation) {
-        var groups = automation.getCompound("groups");
-        if (groups.contains("tools")) return;
-        String first = groups.contains("collecting_tools") ? "collecting_tools" : "cutting_tools";
-        if (!groups.contains(first)) return;
-        var tools = groups.getCompound(first);
-        groups.put("tools", tools);
-        groups.remove(first);
-        var transfers = automation.getCompound("transfers");
-        int columns = AutomationInventory.COLUMNS;
-        for (int i = 0; i < columns; i++) moveTransfer(transfers, first + "/" + i, "tools/" + i);
-        var cutting = groups.getCompound("cutting_tools");
-        var sides = cutting.getCompound("sides");
-        for (String face : sides.getAllKeys())
-            if ("input".equals(sides.getString(face))) tools.getCompound("sides").putString(face, "input");
-        var from = cutting.getList("contents", Tag.TAG_COMPOUND);
-        var to = tools.getList("contents", Tag.TAG_COMPOUND);
-        // Keep add-ons paired with their filters and pending transfers. MMDLib recovers overflow on break.
-        if (from.size() != 2 * columns || to.size() != 2 * columns) return;
-        int dest = 0;
-        for (int i = 0; i < columns; i++) {
-            String source = "cutting_tools/" + i;
-            if (from.getCompound(i).isEmpty() && from.getCompound(i + columns).isEmpty() && !transfers.contains(source)) continue;
-            while (dest < columns && (!to.getCompound(dest).isEmpty() || !to.getCompound(dest + columns).isEmpty()
-                || transfers.contains("tools/" + dest))) dest++;
-            if (dest == columns) break;
-            to.set(dest, from.set(i, new CompoundTag()));
-            to.set(dest + columns, from.set(i + columns, new CompoundTag()));
-            moveTransfer(transfers, source, "tools/" + dest);
-            dest++;
-        }
-    }
-
-    private static void moveTransfer(CompoundTag transfers, String from, String to) {
-        if (transfers.contains(from)) {
-            transfers.put(to, transfers.getCompound(from));
-            transfers.remove(from);
         }
     }
 

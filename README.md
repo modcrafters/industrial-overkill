@@ -25,6 +25,56 @@ On Windows, use `gradlew.bat` in place of `./gradlew`. `build` includes the serv
 GameTests; output jars are written to `build/libs/`. Use `./gradlew runClient` for
 a development client. The optional local MMDLib workflow is described below.
 
+## Not-a-Hydroponic-Bed
+
+Install one seed and supply water and FE to grow crops indoors, even in total darkness.
+Leave one block clear above the bed. One plant grows from the center of the tray and
+rises above the rim as it matures. The bed
+comes filled with dirt. Use the soil slot to change the surface or remove its contents
+to return to dirt.
+
+| Crop | Soil |
+| --- | --- |
+| Wheat, carrots, potatoes, beetroot | Dirt, coarse dirt, rooted dirt, podzol, or farmland |
+| Nether wart | Soul sand |
+| Sugar cane (reeds), cactus | Sand or red sand |
+
+Each cycle takes 250 mB of water up front and draws 5 FE per work tick. At base speed
+one crop takes four minutes. Bone meal, fertilizer, or filtered fertilizer in the
+fertilizer slot doubles growth for that cycle. Seeds loaded by the player who placed
+the bed grow 10% faster. The seed stays planted after harvest. Removing it clears
+growth, and a full output holds the mature crop until space opens.
+
+### Configuring crops and soils
+
+Add or override entries in `data/industrial_overkill/data_maps/item/planting_bed_crops.json`
+in your datapack, then run `/reload`. Each key is the item you put in the seed slot.
+The bed renders the `plant` block and produces one `harvest` item per cycle.
+This entry lets one piece of sugar cane grow another on sandy soil.
+
+```json
+{
+  "values": {
+    "minecraft:sugar_cane": {
+      "plant": "minecraft:sugar_cane",
+      "harvest": "minecraft:sugar_cane",
+      "soils": "#industrial_overkill:planting_bed_sands"
+    }
+  }
+}
+```
+
+`soils` accepts a block tag or a list of block IDs, such as `["minecraft:soul_sand"]`.
+For a liquid soil, use its block ID, such as `minecraft:water`. Put the fluid's filled
+bucket in the soil slot. The irrigation tank supplies the usual 250 mB per cycle.
+To extend a whole group, add blocks to the `industrial_overkill:planting_bed_soils` or
+`industrial_overkill:planting_bed_sands` block tag.
+
+For a crop with age-specific models, set `age_property` to its zero-based integer
+blockstate property, such as `"age"` for wheat. Otherwise the bed grows the model
+vertically in eight stages. Models rooted below the block origin can set
+`model_lift_pixels` in sixteenths of a block. Vanilla farmland crops use `1`.
+
 ## Arborist Rig tree definitions
 
 Add entries to `data/industrial_overkill/data_maps/block/arborist_trees.json`

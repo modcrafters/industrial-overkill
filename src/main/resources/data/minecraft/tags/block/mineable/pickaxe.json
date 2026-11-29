@@ -2,6 +2,7 @@
   "replace": false,
   "values": [
     "industrial_overkill:agri_brain_dock",
+    "industrial_overkill:planting_bed_crop_space",
     "industrial_overkill:ranch_antenna_mount",
     "industrial_overkill:animal_gym",
     "industrial_overkill:omnivorous_generator",

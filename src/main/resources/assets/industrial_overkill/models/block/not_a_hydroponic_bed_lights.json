@@ -1,0 +1,6 @@
+{
+  "parent": "industrial_overkill:block/machine/agricultural_powered_sides",
+  "textures": {
+    "lid": "industrial_overkill:block/agricultural/not_a_hydroponic_bed/top_powered"
+  }
+}

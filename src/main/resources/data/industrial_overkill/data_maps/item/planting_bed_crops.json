@@ -1,0 +1,51 @@
+{
+  "values": {
+    "minecraft:wheat_seeds": {
+      "plant": "minecraft:wheat",
+      "harvest": "minecraft:wheat",
+      "soils": "#industrial_overkill:planting_bed_soils",
+      "age_property": "age",
+      "model_lift_pixels": 1
+    },
+    "minecraft:carrot": {
+      "plant": "minecraft:carrots",
+      "harvest": "minecraft:carrot",
+      "soils": "#industrial_overkill:planting_bed_soils",
+      "age_property": "age",
+      "model_lift_pixels": 1
+    },
+    "minecraft:potato": {
+      "plant": "minecraft:potatoes",
+      "harvest": "minecraft:potato",
+      "soils": "#industrial_overkill:planting_bed_soils",
+      "age_property": "age",
+      "model_lift_pixels": 1
+    },
+    "minecraft:beetroot_seeds": {
+      "plant": "minecraft:beetroots",
+      "harvest": "minecraft:beetroot",
+      "soils": "#industrial_overkill:planting_bed_soils",
+      "age_property": "age",
+      "model_lift_pixels": 1
+    },
+    "minecraft:nether_wart": {
+      "plant": "minecraft:nether_wart",
+      "harvest": "minecraft:nether_wart",
+      "soils": [
+        "minecraft:soul_sand"
+      ],
+      "age_property": "age",
+      "model_lift_pixels": 1
+    },
+    "minecraft:sugar_cane": {
+      "plant": "minecraft:sugar_cane",
+      "harvest": "minecraft:sugar_cane",
+      "soils": "#industrial_overkill:planting_bed_sands"
+    },
+    "minecraft:cactus": {
+      "plant": "minecraft:cactus",
+      "harvest": "minecraft:cactus",
+      "soils": "#industrial_overkill:planting_bed_sands"
+    }
+  }
+}
