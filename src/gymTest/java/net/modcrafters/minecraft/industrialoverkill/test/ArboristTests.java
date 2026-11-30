@@ -360,20 +360,20 @@ public final class ArboristTests {
     }
 
     @GameTest(template = "gym_empty")
-    public static void woodpeckerDetoursAroundCanopyAndSkipsSealedTargets(GameTestHelper h) {
+    public static void woodpeckerDetoursAroundWallsAndSkipsSealedTargets(GameTestHelper h) {
         var start = new BlockPos(0, 0, 1);
         var target = new BlockPos(5, 0, 1);
         var bounds = new AABB(0, 0, 0, 6, 1, 4);
         var route = new BirdRoute(start, target, true, bounds);
         Deque<BlockPos> steps = null;
         while (!route.finished()) steps = route.advance((a, b) -> b.getX() != 2 || b.getZ() == 3, 2);
-        require(steps != null && steps.contains(new BlockPos(2, 0, 3)), "Must go around the tree through its only opening");
+        require(steps != null && steps.contains(new BlockPos(2, 0, 3)), "Fly through the only opening in the wall");
         var previous = start;
         for (var cell : steps) {
             require(previous.distManhattan(cell) == 1, "No diagonal corner cutting");
             previous = cell;
         }
-        require(previous.distManhattan(target) == 1, "Work from an adjacent air cell");
+        require(previous.distManhattan(target) == 1, "Work from an adjacent passable cell");
         route = new BirdRoute(start, target, true, bounds);
         while (!route.finished()) require(route.advance((a, b) -> b.getX() != 2, 2) == null, "A sealed wall has no route");
         h.succeed();
@@ -504,7 +504,7 @@ public final class ArboristTests {
     }
 
     @GameTest(template = "gym_empty", timeoutTicks = 900)
-    public static void woodpeckerRecoversWhenANewCanopyGrowsAroundIt(GameTestHelper h) {
+    public static void woodpeckerRecoversWhenASolidBlockObstructsIt(GameTestHelper h) {
         var rig = place(h);
         var level = h.getLevel();
         var dock = rig.getBlockPos().above();
@@ -521,7 +521,7 @@ public final class ArboristTests {
             var at = flight.bird(dock);
             if (!grew[0] && !at.equals(dock) && at.distManhattan(dock) >= 2) {
                 growOak(level, second);
-                level.setBlockAndUpdate(at, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+                level.setBlockAndUpdate(at, Blocks.STONE.defaultBlockState());
                 grew[0] = true;
             }
             if (flight.scannedBlock() != null) {
@@ -540,27 +540,32 @@ public final class ArboristTests {
     }
 
     @GameTest(template = "gym_empty", timeoutTicks = 450)
-    public static void pecksThroughTheNearestGroundLeavesToReachAnEnclosedTrunk(GameTestHelper h) {
+    public static void fliesThroughFoliageToCutATrunkSurroundedBySaplings(GameTestHelper h) {
         var rig = place(h);
         var level = h.getLevel();
         var root = rig.getBlockPos().south(3);
         growOak(level, root);
-        for (var direction : Direction.Plane.HORIZONTAL)
-            level.setBlockAndUpdate(root.relative(direction), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        for (var direction : Direction.Plane.HORIZONTAL) {
+            var pos = root.relative(direction);
+            level.setBlockAndUpdate(pos.below(), Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(pos, Blocks.DARK_OAK_SAPLING.defaultBlockState());
+        }
+        var start = root.west(3);
+        var leaves = root.west(2);
+        level.setBlockAndUpdate(start.below(), Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(start, Blocks.FERN.defaultBlockState());
+        level.setBlockAndUpdate(leaves, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        require(ArboristProcessor.open(level, start, root.west()), "Fly from the fern through leaves into a sapling");
+        require(!ArboristProcessor.open(level, start, root), "The trunk blocks the same flight beyond the sapling");
         mode(h, rig, "cutting_2");
         rig.items.inventory("tools").setStackInSlot(0, new ItemStack(Items.IRON_AXE));
-        rig.energy.setStored(800);
-        var bird = ArboristProcessor.from(rig);
-        boolean[] approached = {false};
-        h.onEachTick(() -> {
-            if (approached[0] || bird.peck() < 0) return;
-            var at = bird.bird(rig.getBlockPos().above());
-            require(at.relative(bird.heading()).equals(root.north()), "First peck faces the closest ground-level leaf");
-            approached[0] = true;
-        });
+        rig.energy.setStored(400);
         h.succeedWhen(() -> {
-            h.assertTrue(level.isEmptyBlock(root), "Finish the enclosed tree");
-            require(approached[0] && rig.energy.stored() == 0, "Harvest all eight tree blocks");
+            h.assertTrue(level.isEmptyBlock(root), "Reach the stump among saplings and finish cutting");
+            require(rig.energy.stored() == 0 && level.getBlockState(leaves).is(Blocks.OAK_LEAVES),
+                "Harvest the four tree blocks and preserve the leaves along the flight path");
+            for (var direction : Direction.Plane.HORIZONTAL)
+                require(level.getBlockState(root.relative(direction)).is(Blocks.DARK_OAK_SAPLING), "Preserve each surrounding sapling");
         });
     }
 
@@ -568,6 +573,46 @@ public final class ArboristTests {
         level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
         for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), Blocks.OAK_LOG.defaultBlockState());
         level.setBlockAndUpdate(root.above(3), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 3500)
+    public static void oneRigClearsOverlappingCrownsAcrossFiveByFivePlanting(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var corner = rig.getBlockPos().south(2).west(2);
+        for (int z = 0; z < 5; z++) for (int x = 0; x < 5; x++) {
+            var root = corner.offset(x, 0, z);
+            var wood = z < 3 ? Blocks.BIRCH_LOG : Blocks.OAK_LOG;
+            // The birch crown extends over the first row of oaks, which also supports those leaves.
+            var leaves = z < 4 ? Blocks.BIRCH_LEAVES : Blocks.OAK_LEAVES;
+            level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+            for (int y = 0; y < 3; y++) level.setBlockAndUpdate(root.above(y), wood.defaultBlockState());
+            level.setBlockAndUpdate(root.above(3), leaves.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        }
+        var placedLeaf = corner.above(6);
+        level.setBlockAndUpdate(placedLeaf, Blocks.BIRCH_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        var supportedLeaf = rig.getBlockPos().east(3).south(3).above(6);
+        level.setBlockAndUpdate(supportedLeaf.east(), Blocks.OAK_LOG.defaultBlockState());
+        level.setBlockAndUpdate(supportedLeaf, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+
+        mode(h, rig, "cutting_1");
+        var tools = rig.items.inventory("tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var saplings = rig.items.inventory("saplings");
+        saplings.insertItem(0, new ItemStack(Items.BIRCH_SAPLING, 32), false);
+        saplings.insertItem(1, new ItemStack(Items.OAK_SAPLING, 32), false);
+        rig.energy.setStored(11000);
+        h.succeedWhen(() -> {
+            h.assertTrue(tools.getStackInSlot(1).getDamageValue() == 25, "Collect every leaf from the overlapping crowns");
+            h.assertTrue(tools.getStackInSlot(0).getDamageValue() == 75, "Finish all 25 trunks");
+            for (var root : BlockPos.betweenClosed(corner, corner.east(4).south(4))) {
+                var sapling = root.getZ() - corner.getZ() < 3 ? Blocks.BIRCH_SAPLING : Blocks.OAK_SAPLING;
+                require(level.getBlockState(root).is(sapling) && level.isEmptyBlock(root.above(3)), "Clear and replant " + root);
+            }
+            require(rig.energy.stored() == 1000 && level.getBlockState(placedLeaf).is(Blocks.BIRCH_LEAVES)
+                && level.getBlockState(supportedLeaf).is(Blocks.OAK_LEAVES), "Charge once per harvest and preserve placed and supported leaves");
+        });
     }
 
     @GameTest(template = "gym_empty", timeoutTicks = 450)

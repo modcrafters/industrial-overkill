@@ -2,13 +2,11 @@ package net.modcrafters.minecraft.industrialoverkill.arborist;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -31,6 +29,26 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
 
     boolean canopy(BlockState state) {
         return state.is(timber.leaves()) && !state.getOptionalValue(BlockStateProperties.PERSISTENT).orElse(false);
+    }
+
+    boolean detached(Level level, BlockPos leaf) {
+        // New growth can supply support before Minecraft updates the leaf's stored distance.
+        var seen = new HashSet<BlockPos>();
+        var queue = new ArrayDeque<BlockPos>();
+        seen.add(leaf);
+        queue.add(leaf);
+        for (int distance = 1; distance <= LEAF_REACH && !queue.isEmpty(); distance++) {
+            for (int remaining = queue.size(); remaining > 0; remaining--) {
+                for (var pos : faces(queue.removeFirst())) {
+                    if (!seen.add(pos)) continue;
+                    if (!level.hasChunkAt(pos)) return false;
+                    var state = level.getBlockState(pos);
+                    if (state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty()) return false;
+                    if (state.hasProperty(BlockStateProperties.DISTANCE) || state.is(timber.leaves())) queue.addLast(pos);
+                }
+            }
+        }
+        return true;
     }
 
     boolean rooted(Level level, BlockPos pos) {
@@ -90,7 +108,6 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         if (!logs.contains(root) || logs.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
         var depth = new HashMap<BlockPos, Integer>();
         var competing = new HashSet<BlockPos>();
-        var edge = new HashSet<BlockPos>();
         for (var log : logs) {
             depth.put(log, 0);
             queue.add(log);
@@ -101,20 +118,24 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
             for (var p : faces(at)) {
                 if (!level.hasChunkAt(p)) return Plan.EMPTY;
                 var state = level.getBlockState(p);
-                if (distance > 0 && !logs.contains(p) && (state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty())) {
-                    competing.add(at);
+                if (distance > 0 && !logs.contains(p)) {
+                    for (var neighbor : TreeProducts.forLog(state)) {
+                        if (neighbor.canopy(level.getBlockState(at))) {
+                            competing.add(p);
+                            break;
+                        }
+                    }
                 }
                 if (distance >= LEAF_REACH || depth.containsKey(p) || !canopy(state)) continue;
                 int next = distance + 1;
                 if (state.getOptionalValue(BlockStateProperties.DISTANCE).orElse(next) < next) continue;
                 if (connected.size() + depth.size() - logs.size() >= MAX_SEARCH_BLOCKS) return Plan.EMPTY;
                 depth.put(p, next);
-                if (next == 1) edge.add(p);
                 queue.add(p);
             }
         }
         depth.keySet().removeAll(logs);
-        var leaves = owned(depth.keySet(), edge, competing, OrchardTree::faces);
+        var leaves = owned(depth.keySet(), logs, competing, OrchardTree::faces);
         if (logs.size() + leaves.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
         if (leaves.isEmpty() && (timber.needsLeaves() || logs.size() < 2 || !ours.containsAll(logs))) return Plan.EMPTY;
         var blocks = new ArrayList<>(leaves);
@@ -128,25 +149,20 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
     private static Set<BlockPos> owned(Set<BlockPos> cells, Set<BlockPos> ours, Set<BlockPos> others,
         Function<BlockPos, List<BlockPos>> adjacent) {
         if (others.isEmpty()) return cells;
-        var distances = distances(cells, others, adjacent);
-        var result = new HashSet<BlockPos>();
-        distances(cells, ours, adjacent).forEach((p, d) -> {
-            if (d < distances.getOrDefault(p, Integer.MAX_VALUE)) result.add(p);
-        });
-        return result;
-    }
-
-    private static Map<BlockPos, Integer> distances(Set<BlockPos> cells, Collection<BlockPos> seeds,
-        Function<BlockPos, List<BlockPos>> adjacent) {
-        var result = new HashMap<BlockPos, Integer>();
-        var queue = new ArrayDeque<>(seeds);
-        seeds.forEach(p -> result.put(p, 0));
+        // Both rigs must break equal-distance ties the same way, even if they plan before either cuts.
+        var visited = new HashSet<>(ours);
+        visited.addAll(others);
+        var queue = new ArrayDeque<>(visited.stream().sorted(Comparator.reverseOrder()).toList());
+        var result = new HashSet<>(ours);
         while (!queue.isEmpty()) {
             var at = queue.removeFirst();
-            int next = result.get(at) + 1;
-            for (var p : adjacent.apply(at))
-                if (cells.contains(p) && result.putIfAbsent(p, next) == null) queue.add(p);
+            for (var p : adjacent.apply(at)) {
+                if (!cells.contains(p) || !visited.add(p)) continue;
+                if (result.contains(at)) result.add(p);
+                queue.addLast(p);
+            }
         }
+        result.retainAll(cells);
         return result;
     }
 

@@ -2,6 +2,7 @@ package net.modcrafters.minecraft.industrialoverkill.arborist;
 
 import java.util.List;
 import java.util.UUID;
+import javax.annotation.Nullable;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -98,7 +99,7 @@ final class ArboristHarvest {
         return harvest(level, host, pos, state, after, host.resources().items("tools"), 1, drop, null, -1);
     }
 
-    static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockPos stump, BlockState state,
+    static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, @Nullable BlockPos stump, BlockState state,
         OrchardTree tree, boolean replant, int seeds) {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
@@ -123,7 +124,8 @@ final class ArboristHarvest {
             slot = tools.free(1) > 0 && (!replant || available >= seeds) ? 1 : -1;
         }
         var replacement = Blocks.AIR.defaultBlockState();
-        boolean plant = seedSource != null && tree.plantingSite(level, pos, stump) && tree.sapling().defaultBlockState().canSurvive(level, pos);
+        boolean plant = stump != null && seedSource != null && tree.plantingSite(level, pos, stump)
+            && tree.sapling().defaultBlockState().canSurvive(level, pos);
         if (plant) replacement = tree.sapling().defaultBlockState();
         return harvest(level, host, pos, state, replacement, tools, slot, null, plant ? seedSource : null, seedSlot);
     }

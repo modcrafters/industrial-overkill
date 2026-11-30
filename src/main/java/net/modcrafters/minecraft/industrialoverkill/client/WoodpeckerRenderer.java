@@ -149,7 +149,7 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
             (a, b) -> ArboristProcessor.open(level, dock.offset(a), dock.offset(b)));
         var center = motion.center().add(Vec3.atLowerCornerOf(dock));
         var cell = BlockPos.containing(center);
-        if (!level.hasChunkAt(cell) || !level.isEmptyBlock(cell) || !level.noCollision(null, new AABB(center, center).inflate(.34))) return;
+        if (!ArboristProcessor.clearFlightSpace(level, center, center)) return;
         var local = center.subtract(Vec3.atLowerCornerOf(rig.getBlockPos()));
         float lift = (float)Math.min(1, center.distanceTo(Vec3.atCenterOf(dock)) * 2);
         var heading = lift > .001 ? flight.heading() : rig.facing().getOpposite();

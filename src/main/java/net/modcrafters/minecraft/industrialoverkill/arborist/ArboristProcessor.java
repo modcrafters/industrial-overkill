@@ -18,6 +18,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.BlockCollisions;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
@@ -82,7 +83,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<Integer> scanRadius = variables.integer("scan_radius", 0, 128, 0).synced().define();
     private final ProcessorState.Key<Integer> scanWork = variables.integer("scan_work", 0, SCAN_UNITS_PER_CELL - 1, 0).define();
 
-    private enum Job { CUT, PICK, TAP, HIVE, RETURN }
+    private enum Job { CUT, CUT_LEAF, PICK, TAP, HIVE, RETURN }
     private record Target(Job job, BlockPos pos) {}
     private Target target;
     private BirdRoute search;
@@ -167,21 +168,30 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     }
 
     public static boolean open(Level level, BlockPos from, BlockPos to) {
-        if (!level.hasChunkAt(from) || !level.hasChunkAt(to) || level.isOutsideBuildHeight(to)
-            || !level.getWorldBorder().isWithinBounds(to) || !level.isEmptyBlock(from) || !level.isEmptyBlock(to)) return false;
         var a = Vec3.atCenterOf(from);
         var b = Vec3.atCenterOf(to);
         int steps = Math.max(1, (int)Math.ceil(a.distanceTo(b) * 2));
         var previous = a;
         for (int i = 1; i <= steps; i++) {
             var point = a.lerp(b, (double)i / steps);
-            var swept = new AABB(previous, point).inflate(.34);
-            if (!level.hasChunksAt(BlockPos.containing(swept.minX, swept.minY, swept.minZ),
-                BlockPos.containing(swept.maxX, swept.maxY, swept.maxZ))
-                || !level.isEmptyBlock(BlockPos.containing(point)) || !level.noCollision(null, swept)) return false;
+            if (!clearFlightSpace(level, previous, point)) return false;
             previous = point;
         }
         return true;
+    }
+
+    public static boolean clearFlightSpace(Level level, Vec3 from, Vec3 to) {
+        var swept = new AABB(from, to).inflate(.34);
+        var min = BlockPos.containing(swept.minX, swept.minY, swept.minZ);
+        var max = BlockPos.containing(swept.maxX, swept.maxY, swept.maxZ);
+        if (level.isOutsideBuildHeight(min) || level.isOutsideBuildHeight(max)
+            || !level.getWorldBorder().isWithinBounds(min) || !level.getWorldBorder().isWithinBounds(max)
+            || !level.hasChunksAt(min, max) || level.containsAnyLiquid(swept)) return false;
+        var collisions = new BlockCollisions<>(level, null, swept, false, (pos, shape) -> pos);
+        while (collisions.hasNext()) {
+            if (!level.getBlockState(collisions.next()).is(BlockTags.LEAVES)) return false;
+        }
+        return level.getEntityCollisions(null, swept).isEmpty();
     }
 
     @Override
@@ -342,7 +352,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private boolean enabled(ProcessorMachine host, Job job) {
         var inventory = host.resources();
         return switch (job) {
-            case CUT -> variables.get(cutting) != 0 && inventory.items("tools").free(0) > 0;
+            case CUT, CUT_LEAF -> variables.get(cutting) != 0 && inventory.items("tools").free(0) > 0;
             case PICK -> variables.get(cutting) == 0 && variables.get(fruit) != 0 && inventory.items("tools").free(1) > 0;
             case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("tools").free(2) > 0;
             case HIVE -> variables.get(cutting) == 0 && hiveProduct(host) != null;
@@ -360,7 +370,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     }
 
     private boolean rootInRange(Target job, AABB bounds) {
-        var anchor = job.job == Job.CUT ? job.pos : visitRoot;
+        var anchor = job.job == Job.CUT || job.job == Job.CUT_LEAF ? job.pos : visitRoot;
         return anchor != null && bounds.contains(Vec3.atCenterOf(anchor));
     }
 
@@ -433,6 +443,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (cut) {
                 var kinds = TreeProducts.forLog(state);
                 if (!kinds.isEmpty() && selectCut(level, cell, kinds)) return;
+                if (TreeProducts.forDecayingLeaf(state) != null) {
+                    var candidate = available(level, Job.CUT_LEAF, cell);
+                    if (candidate != null) collection.addLast(candidate);
+                }
             } else {
                 if (tendHives && TreeVisit.readyHive(level, cell, state)) {
                     var candidate = available(level, Job.HIVE, cell);
@@ -537,7 +551,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private static boolean hasOpenFace(ServerLevel level, BlockPos block) {
         for (var direction : Direction.values()) {
             var face = block.relative(direction);
-            if (level.hasChunkAt(face) && level.isEmptyBlock(face)) return true;
+            if (open(level, face, face)) return true;
         }
         return false;
     }
@@ -606,6 +620,11 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             }
             case CUT -> {
                 return cutFromTrunk(level, host, bounds);
+            }
+            case CUT_LEAF -> {
+                var kind = TreeProducts.forDecayingLeaf(state);
+                return kind != null && kind.detached(level, pos) && ArboristHarvest.cut(level, host, pos, null, state,
+                    kind, variables.get(cutting) == 1, kind.timber().wideTrunk() ? 4 : 1);
             }
             case HIVE -> {
                 if (visitRoot == null || !level.hasChunkAt(visitRoot)

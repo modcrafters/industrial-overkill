@@ -26,6 +26,7 @@ import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.gui.model.elements.SlotElement;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
+import zone.moddev.mc.lib.machine.definition.MachineColors;
 import zone.moddev.mc.lib.machine.feature.MachinePlacement;
 import zone.moddev.mc.lib.machine.neoforge.MachineVisualState;
 import zone.moddev.mc.lib.machine.presentation.VisualCondition;
@@ -57,6 +58,9 @@ public final class PlantingBedTests {
         bed.loadWithComponents(saved, registries);
         var inputs = bed.items.inventory("input");
         var group = bed.screenAutomation().groups().stream().filter(g -> g.id().equals("input")).findFirst().orElseThrow();
+        var water = bed.screenAutomation().groups().stream().filter(g -> g.id().equals("water")).findFirst().orElseThrow();
+        require(group.colour() == MachineColors.parse("input.secondary") && water.colour() == MachineColors.parse("fluid.primary"),
+            "The bed shows a purple item input and blue irrigation water");
         require(group.members().equals(List.of(0, 1, 2)) && group.sides().get(RelativeFace.FRONT) == IoMode.INPUT
             && bed.screenAutomation().groups().stream().noneMatch(g -> names.contains(g.id())),
             "One input group receives items on the old insertion faces");

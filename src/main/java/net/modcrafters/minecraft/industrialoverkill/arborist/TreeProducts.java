@@ -15,6 +15,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.neoforged.neoforge.registries.datamaps.DataMapType;
@@ -93,6 +94,13 @@ public final class TreeProducts {
 
     static List<OrchardTree> forLog(BlockState state) { return trees.logs.getOrDefault(state.getBlock(), List.of()); }
     static OrchardTree forSapling(ResourceLocation id) { return trees.saplings.get(id); }
+
+    static OrchardTree forDecayingLeaf(BlockState state) {
+        if (state.getOptionalValue(LeavesBlock.DISTANCE).orElse(0) != LeavesBlock.DECAY_DISTANCE
+            || state.getOptionalValue(LeavesBlock.PERSISTENT).orElse(true)) return null;
+        return trees.saplings.values().stream().filter(tree -> tree.canopy(state))
+            .min(Comparator.comparing(OrchardTree::id)).orElse(null);
+    }
 
     static boolean isSapling(ItemStack stack) {
         return stack.is(ItemTags.SAPLINGS) || stack.getItem() instanceof BlockItem plant
