@@ -1,0 +1,25 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    " C ",
+    "IRI",
+    " K "
+  ],
+  "key": {
+    "C": {
+      "item": "minecraft:lightning_rod"
+    },
+    "I": {
+      "item": "minecraft:iron_ingot"
+    },
+    "R": {
+      "item": "minecraft:comparator"
+    },
+    "K": {
+      "item": "minecraft:copper_ingot"
+    }
+  },
+  "result": {
+    "id": "industrial_overkill:wireless_receiver"
+  }
+}

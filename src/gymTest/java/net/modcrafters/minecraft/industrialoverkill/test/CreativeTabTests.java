@@ -36,7 +36,10 @@ public final class CreativeTabTests {
                 item("industrial_overkill:ranch_controller"), item("industrial_overkill:rock_stew_factory"),
                 item("industrial_overkill:sewage_bucket"),
                 item("industrial_overkill:sewage_filter"), item("industrial_overkill:slow_release_pellet"),
-                item("industrial_overkill:snackcelerator"))),
+                item("industrial_overkill:snackcelerator"), item("industrial_overkill:wireless_emitter"),
+                item("industrial_overkill:wireless_emitter_2"), item("industrial_overkill:wireless_emitter_3"),
+                item("industrial_overkill:wireless_receiver"), item("industrial_overkill:wireless_receiver_2"),
+                item("industrial_overkill:wireless_receiver_3"))),
                 "XML discovers native and generated items in ID order, excluding internal items and legacy upgrade aliases");
             var library = contents(h, "mmdlib:main");
             for (String upgrade : List.of("range_upgrade", "gearbox_upgrade", "capacitor_upgrade")) {

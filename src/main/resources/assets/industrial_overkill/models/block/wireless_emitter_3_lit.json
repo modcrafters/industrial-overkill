@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:composite",
+  "textures": {
+    "particle": "industrial_overkill:block/wireless_emitter/panel_3"
+  },
+  "children": {
+    "body": {
+      "parent": "industrial_overkill:block/wireless_emitter_3_body"
+    },
+    "tip": {
+      "parent": "industrial_overkill:block/wireless_emitter_tip_lit"
+    }
+  }
+}

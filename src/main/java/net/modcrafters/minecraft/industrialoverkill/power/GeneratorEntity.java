@@ -2,6 +2,9 @@ package net.modcrafters.minecraft.industrialoverkill.power;
 
 import com.mojang.logging.LogUtils;
 import java.util.List;
+import java.util.Map;
+import net.modcrafters.minecraft.industrialoverkill.wireless.WirelessUpgrades;
+import net.modcrafters.minecraft.industrialoverkill.wireless.TransmitterState;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
@@ -29,11 +32,14 @@ import zone.moddev.mc.lib.machine.neoforge.MachineRecoveryItem;
 import zone.moddev.mc.lib.machine.neoforge.MachineResources;
 import zone.moddev.mc.lib.machine.recipe.CyclePlan;
 
-public final class GeneratorEntity extends BasePoweredMachine {
+public final class GeneratorEntity extends BasePoweredMachine implements TransmitterState.Source {
     private static final int EXPORT = 128;
     private final ItemStorage items = new ItemStorage(5).role(Role.INPUT, 0).role(Role.OUTPUT, 1, 2, 3, 4)
         .restrict(stack -> GeneratorFuel.forStack(getLevel(), stack) != null, 0).onChange(this::setChanged);
     private final MachineInventoryLifecycle inventory;
+    private final TransmitterState transmitter = new TransmitterState(this);
+    @Override public TransmitterState transmitter() { return transmitter; }
+    private final ItemStorage upgrades = WirelessUpgrades.generatorSlots(transmitter);
     private final FluidStorage fluids = new FluidStorage().onChange(this::setChanged);
     private final MachineInventory burnInventory;
     private CyclePlan burn;
@@ -60,11 +66,12 @@ public final class GeneratorEntity extends BasePoweredMachine {
             ResourceType.FLUIDS, IoMode.INPUT, List.of(catalyst), List.of("catalyst"), new SideConfig(IoMode.INPUT)), fluids);
         resources.fluids(new ResourceGroup<>("byproduct", Component.translatable("omnivore.byproduct"), 0xa488bb,
             ResourceType.FLUIDS, IoMode.OUTPUT, List.of(byproduct), List.of("byproduct"), new SideConfig(IoMode.OUTPUT)), fluids);
-        inventory = poweredInventory(resources.build().automation()).items("items", items).fluids("fluids", fluids);
+        inventory = poweredInventory(resources.build().automation()).items("items", items).items("wireless", upgrades).fluids("fluids", fluids);
         burnInventory = resources.recipes();
     }
 
     @Override public ItemStorage screenItems() { return items; }
+    @Override public Map<String, ItemStorage> screenInventories() { return Map.of("items", items, "upgrades", upgrades); }
     @Override public FluidStorage screenFluids() { return fluids; }
     @Override protected MachineInventoryLifecycle machineInventory() { return inventory; }
     @Override public boolean screenAutomationAddons() { return false; }
@@ -124,6 +131,7 @@ public final class GeneratorEntity extends BasePoweredMachine {
     }
 
     @Override protected void afterMachineTick() {
+        WirelessUpgrades.transmit(this, upgrades, energy);
         for (var side : Direction.values()) {
             if (energy.stored() == 0) break;
             if (screenAutomation().mode(ResourceType.ENERGY, 0, side).canExtract() && level.hasChunkAt(worldPosition.relative(side))) {
@@ -154,12 +162,14 @@ public final class GeneratorEntity extends BasePoweredMachine {
     }
 
     @Override protected void saveClientData(CompoundTag tag, HolderLookup.Provider registries) {
+        transmitter.write(tag);
         if (burn != null && !burn.items().isEmpty()) {
             tag.put("burning_item", burn.items().getFirst().stack().save(registries));
         }
     }
 
     @Override protected void loadClientData(CompoundTag tag, HolderLookup.Provider registries) {
+        transmitter.read(tag);
         displayedFuel = ItemStack.parseOptional(registries, tag.getCompound("burning_item"));
     }
 

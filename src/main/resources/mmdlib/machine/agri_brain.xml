@@ -20,7 +20,7 @@
     </fluids>
     <items id="items">
       <slots id="upgrades" name="Upgrades" count="9" role="manual" limit="1" automation="false"
-             item-tag="mmdlib:range_upgrades"/>
+             item-tag="industrial_overkill:range_receiver_upgrades"/>
       <slots id="hoe" name="Hoe" count="1" role="input" limit="1" item-tag="minecraft:hoes"/>
       <slots id="seeds" name="Seeds" count="4" role="input" item-tag="industrial_overkill:agri_brain_seeds"/>
       <slots id="output" name="Harvest" count="9" role="output"/>
@@ -29,6 +29,7 @@
       <slot id="pellets/0" role="input" item-tag="industrial_overkill:slow_release_pellet"/>
       <slot id="alternative_fertilizers/0" role="input" item-tag="industrial_overkill:agri_brain_alternative_fertilizers"/>
       <slot id="alternative_fertilizers/1" role="input" item-tag="industrial_overkill:agri_brain_alternative_fertilizers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
     </items>
   </storage>
   <groups>
@@ -95,8 +96,14 @@
       </inventory-controls>
     </fill>
     <fill name="upgrades">
-      <upgrades-drawer id="upgrades">
-        <machine-upgrades storage="upgrades"/>
+      <upgrades-drawer xmlns:io="https://moddev.zone/industrial-overkill/screen" id="upgrades">
+        <vbox padding="0" spacing="0" align="center">
+          <machine-upgrades storage="upgrades"/>
+          <io:wireless-settings id="wireless_settings">
+            <label text="wireless.channel_label"/>
+            <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
+          </io:wireless-settings>
+        </vbox>
       </upgrades-drawer>
     </fill>
   </screen>

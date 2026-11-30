@@ -25,6 +25,59 @@ On Windows, use `gradlew.bat` in place of `./gradlew`. `build` includes the serv
 GameTests; output jars are written to `build/libs/`. Use `./gradlew runClient` for
 a development client. The optional local MMDLib workflow is described below.
 
+## Wireless power
+
+| Tier | Emitter range on each axis | Transfer limit | Placed antenna buffer |
+| --- | ---: | ---: | ---: |
+| I | 8 blocks | 128 FE/t | 1,280 FE |
+| II | 16 blocks | 512 FE/t | 5,120 FE |
+| III | 32 blocks | 2,048 FE/t | 20,480 FE |
+
+Craft either Tier I antenna with a lightning rod above the centre, iron ingots on
+both sides, and a copper ingot below. Put a redstone torch in the centre for an
+emitter or a comparator for a receiver. Upgrade either radio at a smithing table
+using these ingredients from left to right. The radio keeps its channel.
+
+| Result | Template slot | Base slot | Addition slot |
+| --- | --- | --- | --- |
+| Tier II | Amethyst shard | Tier I radio | Gold ingot |
+| Tier III | Eye of Ender | Tier II radio | Diamond |
+
+To power a Not-a-Hydroponic-Bed from another mod's generator, sneak-use the emitter on
+the generator's FE output face. Put a receiver in the bed's Upgrades drawer and keep
+the bed within the emitter’s range on each axis. Supply irrigation water as usual.
+Both radios start on White. Install one in any general upgrade slot, then choose
+one of the 16 colours under **Wireless Channel** at the bottom of the drawer.
+The channel stays with the item when removed. Placed antennas have their own channel controls.
+
+Each placed antenna buffers ten ticks at its tier’s transfer limit. A powered
+transmitter charges while waiting for a receiver. A receiver on its channel can
+charge before any output faces are enabled or machines are attached. Hover over
+the power gauge for live wireless throughput. The mounted emitter also has a channel
+selector. Use the radar icon to tint the six faces of its working area in the channel colour or the bolt icon to
+show beams from the transmitter to its linked receivers. Both displays are
+local to the player and stay visible after closing the screen while the transmitter
+remains loaded. Open Info for setup and status, Statistics for throughput and total FE sent,
+or Redstone to configure each face. A Read face pauses transmission over its selected
+signal range. An Emit face can report wireless load from 0 to 15. Faces start on Ignore.
+
+The emitter accepts FE pushed into its mounting plate and can also pull from the
+attached face to charge its buffer. The Omnivorous Generator and Animal Gym accept
+one emitter each. Powered consumers accept one receiver each. Each emitter shares its transfer limit across matching receivers in the same
+dimension. A receiver keeps its link while the emitter is loaded, in range and on
+channel. It searches for the nearest matching emitter when that link disappears.
+All tiers interoperate. Each receiver can draw up to its own transfer limit.
+
+For machines without an upgrade socket, place the receiver beside them and open
+its wiring panel. Each face shows its neighboring block. Enable a face before or
+after placing a machine there. The Receivers slot shows the total required,
+including the placed block. The first face is included. Each additional face
+takes one receiver of the placed tier from your inventory, refunded when you reduce the number of
+paid faces. All six directions share one channel.
+Open Info for link status and Statistics for incoming FE/t and total FE received.
+A Redstone face set to Read can pause both reception and delivery to connected
+machines. An Emit face can report incoming power from 0 to 15.
+
 ## Not-a-Hydroponic-Bed
 
 Install one seed and supply water and FE to grow crops indoors, even in total darkness.

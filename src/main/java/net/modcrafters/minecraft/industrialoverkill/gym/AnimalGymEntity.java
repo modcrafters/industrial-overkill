@@ -22,6 +22,8 @@ import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.energy.IEnergyStorage;
 import net.neoforged.neoforge.items.IItemHandler;
 
+import net.modcrafters.minecraft.industrialoverkill.wireless.WirelessUpgrades;
+import net.modcrafters.minecraft.industrialoverkill.wireless.TransmitterState;
 import net.modcrafters.minecraft.industrialoverkill.courier.CritterCourierProcessor;
 
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
@@ -40,10 +42,13 @@ import zone.moddev.mc.lib.machine.neoforge.BasePoweredMachine;
 import zone.moddev.mc.lib.machine.neoforge.MultiblockMembers;
 import zone.moddev.mc.lib.machine.neoforge.MultiblockResources;
 
-public final class AnimalGymEntity extends BasePoweredMachine implements MultiblockResources, ItemReceiver {
+public final class AnimalGymEntity extends BasePoweredMachine implements MultiblockResources, ItemReceiver, TransmitterState.Source {
     public final ItemStorage food = new ItemStorage(4)
         .restrict(this::acceptsFood, 0, 1, 2)
         .restrict(CritterCourierProcessor.OCCUPANT::hasContent, 3).onChange(this::inventoryChanged);
+    private final TransmitterState transmitter = new TransmitterState(this);
+    @Override public TransmitterState transmitter() { return transmitter; }
+    private final ItemStorage upgrades = WirelessUpgrades.generatorSlots(transmitter);
     public final GymCaptive captive = new GymCaptive(this);
     private EntitySnapshot clientCaptive = EntitySnapshot.EMPTY;
     private Mob captivePreview;
@@ -71,13 +76,16 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
                 @Override
                 public void changed(MultiblockInstance.Status previous,
                     MultiblockInstance.Status current, String reason) {
-                    if (current != MultiblockInstance.Status.READY)
+                    if (current != MultiblockInstance.Status.READY) {
+                        transmitter.updateReceivers(java.util.Set.of());
                         training.reset();
+                    }
                 }
                 @Override
                 public void dismantling(MultiblockInstance.Cause cause) {
                     training.reset();
                     feeding.dismantle();
+                    upgrades.dropAll(level, worldPosition, payload -> recoverResources(level, worldPosition, payload));
                     food.dropAll(level, worldPosition,
                         payload -> recoverResources(level, worldPosition, payload));
                     if (cause == MultiblockInstance.Cause.SURVIVAL)
@@ -183,6 +191,9 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
     public MultiblockInstance multiblock() {
         return structure;
     }
+    @Override
+    public Map<String, ItemStorage> screenInventories() { return Map.of("items", food, "upgrades", upgrades); }
+
     @Override
     public ItemStorage screenItems() {
         return food;
@@ -341,6 +352,7 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
     }
     @Override
     protected void afterMachineTick() {
+        WirelessUpgrades.transmit(this, upgrades, energy);
         for (var side : Direction.values()) {
             if (!energySides.mode(facing(), side).canExtract())
                 continue;
@@ -356,12 +368,14 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
     }
     @Override
     protected void saveMachineData(CompoundTag tag, HolderLookup.Provider registries) {
+        tag.put("upgrades", upgrades.serializeNBT(registries));
         tag.put("food", food.serializeNBT(registries));
         tag.put("feeding", feeding.save(registries));
         tag.put("automation", automation.save(registries));
     }
     @Override
     protected void loadMachineData(CompoundTag tag, HolderLookup.Provider registries) {
+        upgrades.deserializeNBT(registries, tag.getCompound("upgrades"));
         food.deserializeNBT(registries, tag.getCompound("food"));
         feeding.load(tag.getCompound("feeding"), registries);
         if (tag.contains("automation"))
@@ -369,6 +383,7 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
     }
     @Override
     protected void saveClientData(CompoundTag tag, HolderLookup.Provider registries) {
+        transmitter.write(tag);
         tag.put("feeding", feeding.save(registries));
         tag.put("captive", CritterCourierProcessor.OCCUPANT.read(food.getStackInSlot(3)).data());
         tag.putInt("animal", getAnimalId());
@@ -382,6 +397,7 @@ public final class AnimalGymEntity extends BasePoweredMachine implements Multibl
     }
     @Override
     protected void loadClientData(CompoundTag tag, HolderLookup.Provider registries) {
+        transmitter.read(tag);
         var snapshot = new EntitySnapshot(tag.getCompound("captive"));
         if (!snapshot.equals(clientCaptive)) {
             if (captivePreview == null || !CritterCourierProcessor.ENTITIES.updateDetached(captivePreview, snapshot)) {

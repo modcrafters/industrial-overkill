@@ -1,0 +1,10 @@
+<screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen" inventory="none"
+        title="wireless.receiver.title"
+        block-entity="net.modcrafters.minecraft.industrialoverkill.wireless.ReceiverEntity">
+  <hbox padding="7" spacing="8" align="center">
+    <custom id="channel" type="industrial_overkill:wireless_tuner" width="72" height="72" value="#getChannelId"/>
+    <io:receiver-ports id="ports" value="#getPortState"/>
+    <io:wireless-buffer id="buffer"/>
+  </hbox>
+  <popout id="info" kind="info" edge="left" text="wireless.receiver.info" value="#getStatus"/>
+</screen>

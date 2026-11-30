@@ -21,6 +21,8 @@
       <slot id="soil/0" limit="1" role="input" filter-processor="grower"/>
       <slot id="fertilizer/0" role="input" item-tag="industrial_overkill:planting_bed_fertilizers"/>
       <slots id="output" name="Harvest" count="3" role="output"/>
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
     </items>
     <fluids id="fluids">
       <tank id="water" name="Irrigation Water" capacity="4000" role="input" fluid="minecraft:water"/>

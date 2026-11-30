@@ -130,7 +130,8 @@ neoForge {
             systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('creativeTabsOnly').isPresent()
                     ? 'industrial_overkill_tabs' : providers.gradleProperty('agriBrainOnly').isPresent()
                     ? 'industrial_overkill_agri' : providers.gradleProperty('rockStewOnly').isPresent()
-                    ? 'industrial_overkill_stew' : "${mod_id},industrial_overkill_stew,industrial_overkill_agri,industrial_overkill_tabs"
+                    ? 'industrial_overkill_stew' : providers.gradleProperty('wirelessOnly').isPresent()
+                    ? 'industrial_overkill_wireless' : "${mod_id},industrial_overkill_stew,industrial_overkill_agri,industrial_overkill_tabs,industrial_overkill_wireless"
         }
         critterCourierClientSmoke {
             client()

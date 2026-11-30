@@ -25,7 +25,8 @@
       <slots id="output" name="Tree Products" count="6" role="output"/>
       <slots id="saplings" name="Saplings" count="3" role="storage" filter-processor="arborist"/>
       <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="4" role="manual" automation="false"/>
-      <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="mmdlib:range_upgrades"/>
+      <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="industrial_overkill:range_receiver_upgrades"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
     </items>
     <fluids id="fluids">
       <tank id="sap" name="Sap" capacity="10000" role="output"/>
@@ -85,7 +86,15 @@
       </hbox>
     </fill>
     <fill name="upgrades">
-      <upgrades-drawer id="upgrades"><machine-upgrades storage="upgrades"/></upgrades-drawer>
+      <upgrades-drawer xmlns:io="https://moddev.zone/industrial-overkill/screen" id="upgrades">
+        <vbox padding="0" spacing="0" align="center">
+          <machine-upgrades storage="upgrades"/>
+          <io:wireless-settings id="wireless_settings">
+            <label text="wireless.channel_label"/>
+            <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
+          </io:wireless-settings>
+        </vbox>
+      </upgrades-drawer>
     </fill>
     <fill name="inventory_controls">
       <inventory-controls id="inventory_controls">

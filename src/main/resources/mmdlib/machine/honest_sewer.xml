@@ -12,6 +12,10 @@
   </appearance>
   <visualizers range-color="#F4C85B" work-color="#FFD66F"/>
   <storage>
+    <items id="items">
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+    </items>
     <fluids id="fluids">
       <tank id="sewage" name="Sewage" capacity="10000" role="output" fluid="industrial_overkill:sewage"/>
     </fluids>

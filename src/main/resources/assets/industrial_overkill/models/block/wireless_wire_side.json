@@ -1,0 +1,15 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "frame": "industrial_overkill:block/wireless_receiver/frame",
+    "copper": "industrial_overkill:block/wireless_receiver/copper",
+    "rubber": "industrial_overkill:block/wireless_receiver/rubber",
+    "particle": "industrial_overkill:block/wireless_receiver/panel",
+    "socket": "industrial_overkill:block/wireless_receiver/socket"
+  },
+  "elements": [
+    {"name":"Flanged plug","from":[6.5,1.5,0],"to":[9.5,4.25,0.75],"faces":{"down":{"texture":"#frame","uv":[5,7,11,9]},"up":{"texture":"#frame","uv":[5,7,11,9]},"north":{"texture":"#socket","cullface":"north","uv":[0,0,16,16]},"south":{"texture":"#socket","uv":[0,0,16,16]},"west":{"texture":"#frame","uv":[7,5,9,11]},"east":{"texture":"#frame","uv":[7,5,9,11]}}},
+    {"name":"Crimp sleeve","from":[7,2,0.75],"to":[9,3.75,1.625],"faces":{"down":{"texture":"#copper","uv":[6,7,10,9]},"up":{"texture":"#copper","uv":[6,7,10,9]},"south":{"texture":"#copper","uv":[6,6,10,10]},"west":{"texture":"#copper","uv":[7,6,9,10]},"east":{"texture":"#copper","uv":[7,6,9,10]}}},
+    {"name":"Cable jacket","from":[7.25,2.125,1.625],"to":[8.75,3.625,3.5],"faces":{"down":{"texture":"#rubber","uv":[6,6,9,10]},"up":{"texture":"#rubber","uv":[6,6,9,10]},"west":{"texture":"#rubber","uv":[6,6,10,9]},"east":{"texture":"#rubber","uv":[6,6,10,9]}}}
+  ]
+}
