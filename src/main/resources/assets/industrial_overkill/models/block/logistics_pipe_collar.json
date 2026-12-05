@@ -1,0 +1,53 @@
+{
+  "parent": "industrial_overkill:block/logistics_pipe_arm",
+  "render_type": "minecraft:cutout",
+  "textures": {
+    "collar": "industrial_overkill:block/logistics_pipe_collar"
+  },
+  "elements": [
+    {
+      "from": [5.5, 10.5, 5.5],
+      "to": [10.5, 12, 10.5],
+      "faces": {
+        "north": {"uv": [0, 4, 5, 5.5], "texture": "#pipe"},
+        "east": {"uv": [0, 4, 5, 5.5], "texture": "#pipe"},
+        "south": {"uv": [0, 4, 5, 5.5], "texture": "#pipe"},
+        "west": {"uv": [0, 4, 5, 5.5], "texture": "#pipe"}
+      }
+    },
+    {
+      "from": [5, 12, 5],
+      "to": [11, 13, 11],
+      "faces": {
+        "north": {"uv": [0, 12, 6, 13], "texture": "#collar"},
+        "east": {"uv": [0, 12, 6, 13], "texture": "#collar"},
+        "south": {"uv": [0, 12, 6, 13], "texture": "#collar"},
+        "west": {"uv": [0, 12, 6, 13], "texture": "#collar"},
+        "down": {"uv": [9, 7, 15, 13], "texture": "#collar"}
+      }
+    },
+    {
+      "from": [4.5, 13, 4.5],
+      "to": [11.5, 14.5, 11.5],
+      "faces": {
+        "north": {"uv": [0, 10.5, 7, 12], "texture": "#collar"},
+        "east": {"uv": [0, 10.5, 7, 12], "texture": "#collar"},
+        "south": {"uv": [0, 10.5, 7, 12], "texture": "#collar"},
+        "west": {"uv": [0, 10.5, 7, 12], "texture": "#collar"},
+        "down": {"uv": [9, 0, 16, 7], "texture": "#collar"}
+      }
+    },
+    {
+      "from": [3.5, 14.5, 3.5],
+      "to": [12.5, 16, 12.5],
+      "faces": {
+        "north": {"uv": [0, 9, 9, 10.5], "texture": "#collar"},
+        "east": {"uv": [0, 9, 9, 10.5], "texture": "#collar"},
+        "south": {"uv": [0, 9, 9, 10.5], "texture": "#collar"},
+        "west": {"uv": [0, 9, 9, 10.5], "texture": "#collar"},
+        "down": {"uv": [0, 0, 9, 9], "texture": "#collar"},
+        "up": {"uv": [0, 0, 9, 9], "texture": "#collar", "cullface": "up"}
+      }
+    }
+  ]
+}

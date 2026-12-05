@@ -1,0 +1,7 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"item": "minecraft:copper_ingot"}
+  ],
+  "result": {"id": "industrial_overkill:copper_nugget", "count": 9}
+}

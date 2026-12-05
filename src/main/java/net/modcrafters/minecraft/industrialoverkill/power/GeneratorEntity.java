@@ -74,7 +74,6 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
     @Override public Map<String, ItemStorage> screenInventories() { return Map.of("items", items, "upgrades", upgrades); }
     @Override public FluidStorage screenFluids() { return fluids; }
     @Override protected MachineInventoryLifecycle machineInventory() { return inventory; }
-    @Override public boolean screenAutomationAddons() { return false; }
     @Override public int getProgress() { return remaining; }
     @Override public int getTime() { return Math.max(1, total); }
     public int getBurnRate() { return remaining > 0 ? rate : 0; }

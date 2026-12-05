@@ -1,0 +1,45 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "particle": "#pipe",
+    "pipe": "industrial_overkill:block/logistics_pipe"
+  },
+  "elements": [
+    {
+      "from": [5.5, 10.5, 5.5],
+      "to": [10.5, 11, 10.5],
+      "faces": {
+        "up": {"texture": "#pipe", "uv": [6, 6, 11, 11]},
+        "north": {"texture": "#pipe", "uv": [6, 10.5, 11, 11]},
+        "east": {"texture": "#pipe", "uv": [6, 10.5, 11, 11]},
+        "south": {"texture": "#pipe", "uv": [6, 10.5, 11, 11]},
+        "west": {"texture": "#pipe", "uv": [6, 10.5, 11, 11]},
+        "down": {"texture": "#pipe", "uv": [6, 6, 11, 11]}
+      }
+    },
+    {
+      "from": [6, 11, 6],
+      "to": [10, 11.25, 10],
+      "faces": {
+        "up": {"texture": "#pipe", "uv": [12, 6, 16, 10]},
+        "north": {"texture": "#pipe", "uv": [12, 9.5, 16, 10]},
+        "east": {"texture": "#pipe", "uv": [12, 9.5, 16, 10]},
+        "south": {"texture": "#pipe", "uv": [12, 9.5, 16, 10]},
+        "west": {"texture": "#pipe", "uv": [12, 9.5, 16, 10]},
+        "down": {"texture": "#pipe", "uv": [12, 6, 16, 10]}
+      }
+    },
+    {
+      "from": [6.5, 11.25, 7.5],
+      "to": [9.5, 11.375, 8.5],
+      "faces": {
+        "up": {"texture": "#pipe", "uv": [12, 11, 15, 12]},
+        "north": {"texture": "#pipe", "uv": [12, 11.5, 15, 12]},
+        "east": {"texture": "#pipe", "uv": [12, 11.5, 13, 12]},
+        "south": {"texture": "#pipe", "uv": [12, 11.5, 15, 12]},
+        "west": {"texture": "#pipe", "uv": [12, 11.5, 13, 12]},
+        "down": {"texture": "#pipe", "uv": [12, 11, 15, 12]}
+      }
+    }
+  ]
+}

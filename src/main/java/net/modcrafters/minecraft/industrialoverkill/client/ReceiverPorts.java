@@ -1,15 +1,11 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
-import com.mojang.math.Axis;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.screens.inventory.tooltip.BelowOrAboveWidgetTooltipPositioner;
-import net.minecraft.client.renderer.LightTexture;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
@@ -32,6 +28,7 @@ final class ReceiverPorts implements WidgetInstance {
     private static final Rect GRID_ORIGIN = AutomationLayout.face(RelativeFace.LEFT.ordinal());
     private static final int GRID_TOP = AutomationLayout.face(RelativeFace.TOP.ordinal()).y();
     private final WidgetAccess access;
+    private final FaceTile faces = new FaceTile();
     private int cursor = -1;
     private boolean keyboardFocus;
 
@@ -156,7 +153,7 @@ final class ReceiverPorts implements WidgetInstance {
             boolean wired = action == PortAction.DISCONNECT;
             boolean blocked = action == PortAction.MISSING_RECEIVER;
             g.fill(r.x(), r.y(), r.right(), r.bottom(), wired ? 0xffa88b6c : 0xff8b8b8b);
-            drawNeighbour(g, r, neighbour(side));
+            faces.drawNeighbour(g, r, neighbour(side), false);
             g.pose().pushPose();
             g.pose().translate(0, 0, 200);
             boolean pointed = i == hovered || (keyboardFocus && i == cursor);
@@ -183,25 +180,6 @@ final class ReceiverPorts implements WidgetInstance {
             var anchor = new ScreenRectangle(face.x(), face.y(), face.width(), face.height());
             var warning = Component.translatable("wireless.receivers.missing").withStyle(ChatFormatting.RED);
             screen.setTooltipForNextRenderPass(List.of(warning.getVisualOrderText()), new BelowOrAboveWidgetTooltipPositioner(anchor), false);
-        }
-    }
-
-    private static void drawNeighbour(GuiGraphics g, Rect r, BlockState state) {
-        if (state == null || state.isAir()) return;
-        var pose = g.pose();
-        g.flush();
-        pose.pushPose();
-        try {
-            pose.translate(r.x() + 9, r.y() + 9, 150);
-            pose.scale(7.5f, -7.5f, 7.5f);
-            pose.mulPose(Axis.XP.rotationDegrees(30));
-            pose.mulPose(Axis.YP.rotationDegrees(225));
-            pose.translate(-.5, -.5, -.5);
-            Minecraft.getInstance().getBlockRenderer().renderSingleBlock(state, pose, g.bufferSource(),
-                LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
-            g.flush();
-        } finally {
-            pose.popPose();
         }
     }
 }

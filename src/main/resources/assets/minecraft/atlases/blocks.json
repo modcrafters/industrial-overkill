@@ -1,6 +1,16 @@
 {
   "sources": [
     {
+      "type": "minecraft:unstitch",
+      "resource": "industrial_overkill:atlas/logistics_pipe",
+      "divisor_x": 64,
+      "divisor_y": 32,
+      "regions": [
+        {"sprite": "industrial_overkill:block/logistics_pipe", "x": 0, "y": 0, "width": 32, "height": 32},
+        {"sprite": "industrial_overkill:block/logistics_pipe_collar", "x": 32, "y": 0, "width": 32, "height": 32}
+      ]
+    },
+    {
       "type": "minecraft:single",
       "resource": "industrial_overkill:atlas/gym_attachments",
       "sprite": "industrial_overkill:block/gym_attachment_faces"

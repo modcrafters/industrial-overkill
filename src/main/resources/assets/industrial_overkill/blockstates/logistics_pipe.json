@@ -1,0 +1,28 @@
+{
+  "multipart": [
+    {"when": {"up": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm"}},
+    {"when": {"up": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar"}},
+    {"when": {"up": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker"}},
+    {"when": {"up": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window"}},
+    {"when": {"down": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm", "x": 180}},
+    {"when": {"down": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar", "x": 180}},
+    {"when": {"down": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker", "x": 180}},
+    {"when": {"down": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window", "x": 180}},
+    {"when": {"north": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm", "x": 90}},
+    {"when": {"north": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar", "x": 90}},
+    {"when": {"north": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker", "x": 90}},
+    {"when": {"north": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window", "x": 90}},
+    {"when": {"east": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm", "x": 90, "y": 90}},
+    {"when": {"east": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar", "x": 90, "y": 90}},
+    {"when": {"east": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker", "x": 90, "y": 90}},
+    {"when": {"east": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window", "x": 90, "y": 90}},
+    {"when": {"south": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm", "x": 90, "y": 180}},
+    {"when": {"south": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar", "x": 90, "y": 180}},
+    {"when": {"south": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker", "x": 90, "y": 180}},
+    {"when": {"south": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window", "x": 90, "y": 180}},
+    {"when": {"west": "true"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_arm", "x": 90, "y": 270}},
+    {"when": {"west": "machine"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_collar", "x": 90, "y": 270}},
+    {"when": {"west": "blocked"}, "apply": {"model": "industrial_overkill:block/pipe_blocker", "x": 90, "y": 270}},
+    {"when": {"west": "false|disabled"}, "apply": {"model": "industrial_overkill:block/logistics_pipe_window", "x": 90, "y": 270}}
+  ]
+}

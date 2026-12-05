@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"item": "industrial_overkill:logistics_pipe"},
+    {"item": "minecraft:redstone"}
+  ],
+  "result": {"id": "industrial_overkill:basic_energy_pipe", "count": 1}
+}
