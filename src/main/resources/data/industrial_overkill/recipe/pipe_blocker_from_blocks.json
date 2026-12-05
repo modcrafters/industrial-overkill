@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"item": "minecraft:copper_block"},
+    {"item": "minecraft:iron_block"}
+  ],
+  "result": {"id": "industrial_overkill:pipe_blocker", "count": 24}
+}

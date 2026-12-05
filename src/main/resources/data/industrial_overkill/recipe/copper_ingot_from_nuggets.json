@@ -1,0 +1,6 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["NNN", "NNN", "NNN"],
+  "key": {"N": {"item": "industrial_overkill:copper_nugget"}},
+  "result": {"id": "minecraft:copper_ingot", "count": 1}
+}

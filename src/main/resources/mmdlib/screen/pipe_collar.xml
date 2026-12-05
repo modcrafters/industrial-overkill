@@ -1,0 +1,7 @@
+<screen xmlns="https://moddev.zone/mmdlib/screen" title="io.collar.title"
+        block-entity="net.modcrafters.minecraft.industrialoverkill.logistics.CollarEntity">
+  <vbox padding="7" align="center">
+    <custom id="connection" type="industrial_overkill:pipe_collar" width="184" height="121"/>
+  </vbox>
+  <popout id="info" kind="info" edge="left" text="io.collar.info"/>
+</screen>
