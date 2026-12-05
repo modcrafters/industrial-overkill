@@ -1,0 +1,58 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "conditions": [{"condition": "minecraft:survives_explosion"}],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:logistics_pipe"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"up": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"down": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"north": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"east": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"south": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    },
+    {
+      "rolls": 1,
+      "conditions": [
+        {"condition": "minecraft:survives_explosion"},
+        {"condition": "minecraft:block_state_property", "block": "industrial_overkill:logistics_pipe", "properties": {"west": "blocked"}}
+      ],
+      "entries": [{"type": "minecraft:item", "name": "industrial_overkill:pipe_blocker"}]
+    }
+  ]
+}

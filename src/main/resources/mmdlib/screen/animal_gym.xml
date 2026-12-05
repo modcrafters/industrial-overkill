@@ -33,4 +33,25 @@
     <inventory-controls id="inventory_controls"><gym:run-button id="toggle"/></inventory-controls>
   </fill>
   <fill name="info"><popout id="info" kind="info" edge="left" text="gym.info" text-fallback="No animals were harmed. Mostly." value="#getWarnings"/></fill>
+  <fill name="upgrades">
+    <upgrades-drawer id="upgrades">
+      <vbox padding="0" spacing="0" align="center">
+        <inventory storage="upgrades" columns="3" spacing="2">
+          <upgrade-slot id="upgrades_0" index="0" item-tag="industrial_overkill:wireless_emitters"/>
+          <upgrade-slot id="upgrades_1" index="1" item-tag="industrial_overkill:wireless_emitters"/>
+          <upgrade-slot id="upgrades_2" index="2" item-tag="industrial_overkill:wireless_emitters"/>
+        </inventory>
+        <gym:wireless-settings id="wireless_settings">
+          <label text="wireless.channel_label"/>
+          <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
+          <hbox spacing="4" align="center">
+            <spacer/>
+            <gym:wireless-overlay id="working_area" mode="range" tooltip="wireless.overlay.range.tip"/>
+            <gym:wireless-overlay id="show_links" mode="links" tooltip="wireless.overlay.links.tip"/>
+            <spacer/>
+          </hbox>
+        </gym:wireless-settings>
+      </vbox>
+    </upgrades-drawer>
+  </fill>
 </screen>

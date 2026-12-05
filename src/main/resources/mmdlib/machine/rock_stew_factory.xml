@@ -26,10 +26,14 @@
   </appearance>
   <storage>
     <fluids id="fluids">
-      <tank id="water" name="Water" capacity="4000" role="input" fluid="minecraft:water"/>
-      <tank id="lava" name="Lava" capacity="4000" role="input" fluid="minecraft:lava"/>
+      <tank id="water" name="Water" capacity="10000" role="input" fluid="minecraft:water"/>
+      <tank id="lava" name="Lava" capacity="10000" role="input" fluid="minecraft:lava"/>
     </fluids>
-    <items id="items"><slots id="output" name="Stage Products" count="33" role="output"/></items>
+    <items id="items">
+      <slots id="output" name="Stage Products" count="33" role="output"/>
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+    </items>
   </storage>
   <processor id="rock_stew" class="net.modcrafters.minecraft.industrialoverkill.stew.RockStewProcessor"/>
   <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">

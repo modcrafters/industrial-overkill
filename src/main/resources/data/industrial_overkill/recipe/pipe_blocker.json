@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"tag": "c:nuggets/copper"},
+    {"item": "minecraft:iron_nugget"}
+  ],
+  "result": {"id": "industrial_overkill:pipe_blocker", "count": 1}
+}

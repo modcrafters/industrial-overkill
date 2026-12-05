@@ -1,0 +1,100 @@
+{
+  "values": {
+    "minecraft:oak_sapling": {
+      "logs": [
+        "minecraft:oak_log"
+      ],
+      "leaves": [
+        "minecraft:oak_leaves"
+      ]
+    },
+    "minecraft:birch_sapling": {
+      "logs": [
+        "minecraft:birch_log"
+      ],
+      "leaves": [
+        "minecraft:birch_leaves"
+      ]
+    },
+    "minecraft:spruce_sapling": {
+      "logs": [
+        "minecraft:spruce_log"
+      ],
+      "leaves": [
+        "minecraft:spruce_leaves"
+      ],
+      "wide_trunk": true
+    },
+    "minecraft:jungle_sapling": {
+      "logs": [
+        "minecraft:jungle_log"
+      ],
+      "leaves": [
+        "minecraft:jungle_leaves"
+      ],
+      "wide_trunk": true
+    },
+    "minecraft:acacia_sapling": {
+      "logs": [
+        "minecraft:acacia_log"
+      ],
+      "leaves": [
+        "minecraft:acacia_leaves"
+      ]
+    },
+    "minecraft:dark_oak_sapling": {
+      "logs": [
+        "minecraft:dark_oak_log"
+      ],
+      "leaves": [
+        "minecraft:dark_oak_leaves"
+      ],
+      "wide_trunk": true
+    },
+    "minecraft:cherry_sapling": {
+      "logs": [
+        "minecraft:cherry_log"
+      ],
+      "leaves": [
+        "minecraft:cherry_leaves"
+      ]
+    },
+    "minecraft:mangrove_propagule": {
+      "logs": [
+        "minecraft:mangrove_log",
+        "minecraft:mangrove_roots"
+      ],
+      "leaves": [
+        "minecraft:mangrove_leaves"
+      ]
+    },
+    "minecraft:azalea": {
+      "logs": [
+        "minecraft:oak_log"
+      ],
+      "leaves": [
+        "minecraft:azalea_leaves",
+        "minecraft:flowering_azalea_leaves"
+      ],
+      "requires_leaves": true
+    },
+    "minecraft:crimson_fungus": {
+      "logs": [
+        "minecraft:crimson_stem"
+      ],
+      "leaves": [
+        "minecraft:nether_wart_block",
+        "minecraft:shroomlight"
+      ]
+    },
+    "minecraft:warped_fungus": {
+      "logs": [
+        "minecraft:warped_stem"
+      ],
+      "leaves": [
+        "minecraft:warped_wart_block",
+        "minecraft:shroomlight"
+      ]
+    }
+  }
+}

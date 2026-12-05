@@ -1,0 +1,78 @@
+package net.modcrafters.minecraft.industrialoverkill.wireless;
+
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.neoforged.neoforge.items.IItemHandler;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
+import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
+import zone.moddev.mc.lib.api.capabilities.ItemStorage;
+import zone.moddev.mc.lib.api.capabilities.Role;
+import zone.moddev.mc.lib.gui.runtime.ScreenHost;
+
+public final class WirelessUpgrades {
+    private WirelessUpgrades() {}
+
+    public static ItemStorage generatorSlots(TransmitterState transmitter) {
+        var slots = new ItemStorage(3).role(Role.MANUAL, 0, 1, 2).limit(1, 0, 1, 2)
+            .restrict(stack -> stack.getItem() instanceof WirelessItem, 0, 1, 2);
+        var owner = transmitter.owner();
+        slots.onChange(() -> {
+            owner.setChanged();
+            if (owner.getLevel() != null && owner.getLevel().isClientSide) return;
+            int slot = radioSlot(slots);
+            transmitter.installedRadio(slot < 0 ? ItemStack.EMPTY : slots.getStackInSlot(slot));
+        });
+        limitRadio(slots, true, null);
+        return slots;
+    }
+
+    static void limitRadio(ItemStorage slots, boolean emitter, ItemStorage legacy) {
+        for (int i = 0; i < slots.getSlots(); i++) {
+            int target = i;
+            slots.restrict(stack -> {
+                if (!(stack.getItem() instanceof WirelessItem radio)) return true;
+                if ((radio.antenna() instanceof AntennaBlock.Emitter) != emitter || legacy != null && !legacy.getStackInSlot(0).isEmpty()) return false;
+                int occupied = radioSlot(slots);
+                return occupied < 0 || occupied == target;
+            }, i);
+        }
+    }
+
+    static int radioSlot(IItemHandler slots) {
+        for (int i = 0; i < slots.getSlots(); i++) {
+            if (slots.getStackInSlot(i).getItem() instanceof WirelessItem) return i;
+        }
+        return -1;
+    }
+
+    private static IItemHandlerModifiable radioInventory(ScreenHost host) {
+        var legacy = host.screenInventories().get("wireless");
+        return legacy != null && !legacy.getStackInSlot(0).isEmpty() ? legacy : host.screenInventory("upgrades");
+    }
+
+    public static int channelId(ScreenHost host) {
+        var slots = radioInventory(host);
+        int slot = radioSlot(slots);
+        return slot < 0 ? -1 : WirelessPower.channel(slots.getStackInSlot(slot)).getId();
+    }
+
+    static boolean tune(ScreenHost host, DyeColor color) {
+        var slots = radioInventory(host);
+        int slot = radioSlot(slots);
+        if (slot < 0) return false;
+        var radio = slots.getStackInSlot(slot).copy();
+        radio.set(WirelessPower.CHANNEL.get(), color);
+        slots.setStackInSlot(slot, radio);
+        return true;
+    }
+
+    public static void transmit(BlockEntity host, ItemStorage slots, EnergyBuffer energy) {
+        int slot = radioSlot(slots);
+        if (slot < 0) return;
+        var radio = slots.getStackInSlot(slot);
+        var tier = ((WirelessItem) radio.getItem()).antenna().tier;
+        WirelessGrid.emit(host, WirelessPower.channel(radio), tier, amount -> energy.extractEnergy(amount, false),
+            () -> slots.getStackInSlot(slot) == radio);
+    }
+}

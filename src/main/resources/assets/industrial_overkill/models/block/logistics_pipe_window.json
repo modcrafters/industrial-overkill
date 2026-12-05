@@ -1,0 +1,11 @@
+{
+  "parent": "industrial_overkill:block/logistics_pipe_arm",
+  "render_type": "minecraft:cutout",
+  "elements": [{
+    "from": [5.5, 5.5, 5.5],
+    "to": [10.5, 10.5, 10.5],
+    "faces": {
+      "up": {"uv": [6, 0, 11, 5], "texture": "#pipe"}
+    }
+  }]
+}

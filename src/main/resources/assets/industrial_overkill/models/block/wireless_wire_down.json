@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "edge": "industrial_overkill:block/wireless_receiver/edge",
+    "rubber": "industrial_overkill:block/wireless_receiver/rubber",
+    "particle": "industrial_overkill:block/wireless_receiver/panel"
+  },
+  "elements": [
+    {"name":"Floor plug","from":[6.5,0,6.5],"to":[9.5,0.625,9.5],"faces":{"down":{"texture":"#edge","cullface":"down","uv":[5,5,11,11]},"up":{"texture":"#edge","uv":[5,5,11,11]},"north":{"texture":"#edge","uv":[5,7,11,8]},"south":{"texture":"#edge","uv":[5,7,11,8]},"west":{"texture":"#edge","uv":[5,7,11,8]},"east":{"texture":"#edge","uv":[5,7,11,8]}}},
+    {"name":"Floor lead","from":[7.25,0.625,7.25],"to":[8.75,1.5,8.75],"faces":{"north":{"texture":"#rubber","uv":[6,7,9,9]},"south":{"texture":"#rubber","uv":[6,7,9,9]},"west":{"texture":"#rubber","uv":[6,7,9,9]},"east":{"texture":"#rubber","uv":[6,7,9,9]}}}
+  ]
+}

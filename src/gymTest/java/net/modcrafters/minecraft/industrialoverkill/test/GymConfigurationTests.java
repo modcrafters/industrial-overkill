@@ -39,6 +39,7 @@ public final class GymConfigurationTests {
         var pos = gym.getBlockPos().north();
         h.getLevel().setBlock(pos, Blocks.CHEST.defaultBlockState(), 3);
         var target = h.getLevel().getBlockEntity(pos);
+        GymEnergyTestTarget.enable(target);
         gym.energy.setStored(1000);
         gym.energySides.set(RelativeFace.FRONT, IoMode.DISABLED);
         gym.serverTick();

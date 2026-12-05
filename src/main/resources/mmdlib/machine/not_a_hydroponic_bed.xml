@@ -1,0 +1,52 @@
+<machine xmlns="https://moddev.zone/mmdlib/machine" version="1"
+         extends="industrial_overkill:base_powered_machine" name="Not-a-Hydroponic-Bed">
+  <block no-occlusion="true"/>
+  <appearance preset="model" model="industrial_overkill:block/not_a_hydroponic_bed_body">
+    <part id="working_lights" model="industrial_overkill:block/not_a_hydroponic_bed_lights"
+          when="$processors.grower.status == 'RUNNING' &amp;&amp; !$processors.grower.paused &amp;&amp; !$processors.grower.held"/>
+    <face-overlay id="display_backlight" face="front" x="0" y="0" width="16" height="16"
+                  texture="industrial_overkill:block/agricultural/not_a_hydroponic_bed/front_powered" emissive="true"
+                  when="$processors.grower.status == 'RUNNING' &amp;&amp; !$processors.grower.paused &amp;&amp; !$processors.grower.held"/>
+  </appearance>
+  <shapes>
+    <shape id="base" bounds="0 0 0 16 14.5 16" when="true"/>
+    <shape id="north_rim" bounds="0 14.5 0 16 16 3" when="true"/>
+    <shape id="south_rim" bounds="0 14.5 13 16 16 16" when="true"/>
+    <shape id="west_rim" bounds="0 14.5 3 3 16 13" when="true"/>
+    <shape id="east_rim" bounds="13 14.5 3 16 16 13" when="true"/>
+  </shapes>
+  <storage>
+    <items id="items">
+      <slot id="seed/0" limit="1" role="input" filter-processor="grower"/>
+      <slot id="soil/0" limit="1" role="input" filter-processor="grower"/>
+      <slot id="fertilizer/0" role="input" item-tag="industrial_overkill:planting_bed_fertilizers"/>
+      <slots id="output" name="Harvest" count="3" role="output"/>
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+    </items>
+    <fluids id="fluids">
+      <tank id="water" name="Irrigation Water" capacity="4000" role="input" fluid="minecraft:water"/>
+    </fluids>
+  </storage>
+  <groups>
+    <group id="input" name="Input" storage="items" mode="input" color="input.secondary" members="seed/0 soil/0 fertilizer/0"/>
+  </groups>
+  <processor id="grower" class="net.modcrafters.minecraft.industrialoverkill.bed.PlantingBedProcessor"/>
+  <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">
+    <fill name="machine">
+      <hbox spacing="6" align="center">
+        <fluid-tank id="bed_water" tank="0" orientation="vertical" length="3s" tooltip="bed.water"/>
+        <inventory storage="input" columns="1" spacing="2">
+          <io:hinted-slot id="bed_seed" index="0" item="minecraft:wheat_seeds" tooltip="bed.seed"/>
+          <io:hinted-slot id="bed_soil" index="1" item="minecraft:dirt" tooltip="bed.soil"/>
+          <io:hinted-slot id="bed_fertilizer" index="2" item="minecraft:bone_meal" tooltip="bed.fertilizer"/>
+        </inventory>
+        <progress id="bed_growth" direction="right"
+                  value="net.modcrafters.minecraft.industrialoverkill.bed.PlantingBedProcessor#progress"
+                  max="net.modcrafters.minecraft.industrialoverkill.bed.PlantingBedProcessor#progressMax"/>
+        <inventory storage="output" columns="1" spacing="2" slot-tooltip="bed.harvest"/>
+      </hbox>
+    </fill>
+    <fill name="tanks"/>
+  </screen>
+</machine>

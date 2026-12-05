@@ -1,0 +1,11 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "highlight": "industrial_overkill:block/wireless_receiver/highlight",
+    "particle": "industrial_overkill:block/wireless_receiver/panel"
+  },
+  "elements": [
+    {"name":"Polished contact","from":[5.699999999999999,14.25,7.5],"to":[6.0,14.3125,7.8],"rotation":{"origin":[6,5.75,7.75],"axis":"z","angle":22.5},"faces":{"up":{"texture":"#highlight","uv":[7,7,8,8]},"north":{"texture":"#highlight","uv":[7,7,8,8]},"south":{"texture":"#highlight","uv":[7,7,8,8]},"east":{"texture":"#highlight","uv":[7,7,8,8]},"west":{"texture":"#highlight","uv":[7,7,8,8]}},"shade":false,"neoforge_data":{"block_light":15,"sky_light":15,"ambient_occlusion":false}},
+    {"name":"Polished contact","from":[9.7,14.25,7.5],"to":[10.0,14.3125,7.8],"rotation":{"origin":[10,5.75,7.75],"axis":"z","angle":-22.5},"faces":{"up":{"texture":"#highlight","uv":[7,7,8,8]},"north":{"texture":"#highlight","uv":[7,7,8,8]},"south":{"texture":"#highlight","uv":[7,7,8,8]},"east":{"texture":"#highlight","uv":[7,7,8,8]},"west":{"texture":"#highlight","uv":[7,7,8,8]}},"shade":false,"neoforge_data":{"block_light":15,"sky_light":15,"ambient_occlusion":false}}
+  ]
+}

@@ -1,10 +1,15 @@
 package net.modcrafters.minecraft.industrialoverkill.test;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexFormatElement;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -28,6 +33,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import zone.moddev.mc.lib.MMDLib;
@@ -130,6 +136,7 @@ public final class RockStewClientSmoke {
                     zone.moddev.mc.lib.machine.neoforge.MachineVisualState.VARIABLES);
                 // Wait for the tracking snapshot; no menu has been opened yet.
                 if (variables == null || !Boolean.TRUE.equals(variables.get("processors.rock_stew.running"))) return;
+                checkProductLighting(mc, machine);
                 var blockState = machine.getBlockState();
                 for (var facing : Direction.Plane.HORIZONTAL) {
                     var rotatedState = blockState.setValue(
@@ -154,7 +161,16 @@ public final class RockStewClientSmoke {
                                 "Factory inherits its top and bottom and overrides its horizontal faces: " + facing + "/" + side);
                         }
                         var overlays = rotatedModel.getQuads(rotatedState, null, net.minecraft.util.RandomSource.create(0), data, null);
-                        check(overlays.size() == (paused ? 5 : 10), "Independent progress and activity overlays coexist");
+                        check(overlays.size() == (paused ? 5 : 11), "Independent progress and activity overlays coexist");
+                        var mixing = overlays.stream().filter(q -> q.getSprite().contents().name()
+                            .getPath().equals("block/resource/rock_stew/mixing")).toList();
+                        check(mixing.size() == (paused ? 0 : 1), "Mixing appears only during production");
+                        if (!paused) {
+                            var stream = mixing.getFirst();
+                            check(stream.getDirection() == facing && fullBright(stream)
+                                && stream.getSprite().contents().getUniqueFrames().count() == 8,
+                                "All eight mixing frames light up behind the product on the front face");
+                        }
                         var stageLights = overlays.stream().filter(quad -> quad.getSprite().contents().name().getPath().equals("block/resource/rock_stew/powered_light")).toList();
                         check(stageLights.size() == 5, "All five stage overlays are present");
                         if (!paused) {
@@ -163,10 +179,10 @@ public final class RockStewClientSmoke {
                                 .map(quad -> quad.getDirection()).collect(java.util.stream.Collectors.toSet());
                             check(poweredFaces.equals(java.util.EnumSet.of(facing, facing.getOpposite(), facing.getClockWise(), facing.getCounterClockWise())),
                                 "Powered casing lights and front strip follow the horizontal faces");
-                            var poweredTop = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP
-                                && quad.getSprite().contents().name().getPath().equals("block/resource/rock_stew/powered_top"))
-                                .findFirst().orElseThrow(() -> new AssertionError("Missing the powered roof overlay"));
-                            check(fullBright(poweredTop), "The powered roof stays bright in darkness");
+                            var roofLights = overlays.stream().filter(quad -> quad.getDirection() == Direction.UP).toList();
+                            check(roofLights.size() == 1 && fullBright(roofLights.getFirst())
+                                && roofLights.getFirst().getSprite().contents().name().getPath().equals("block/resource/_base/top_powered"),
+                                "The resource casing ring is the only powered overlay on the lid");
                         }
                         var actualFrames = new java.util.ArrayList<Integer>();
                         for (var light : stageLights) {
@@ -409,17 +425,37 @@ public final class RockStewClientSmoke {
         check(model.getQuads(state, null, RandomSource.create(0), unpowered, RenderType.cutout()).isEmpty(),
             "The unpowered sewer has no light overlay");
         var lamps = model.getQuads(state, null, RandomSource.create(0), powered, RenderType.cutout());
-        check(lamps.size() == 4, "A charged sewer has one light overlay per horizontal face");
+        check(lamps.size() == 5, "A charged sewer lights its lid and four sides");
         for (var lamp : lamps) {
             var face = lamp.getDirection();
-            check(face.getAxis().isHorizontal() && fullBright(lamp)
-                && lamp.getSprite().contents().name().getPath().equals("block/ranching/_base/side_powered"),
+            String texture = face == Direction.UP ? "top_powered" : "side_powered";
+            check(face != Direction.DOWN && fullBright(lamp)
+                && lamp.getSprite().contents().name().getPath().equals("block/ranching/_base/" + texture),
                 "The sewer uses the full-bright ranching lights");
             var overflow = model.getQuads(state, face, RandomSource.create(0), powered, RenderType.translucent());
             check(overflow.size() == (face == Direction.NORTH ? 2 : 1)
                 && overflow.stream().allMatch(q -> q.getSprite().contents().name().getPath()
                     .startsWith("block/ranching/honest_sewer/") && outwardDepth(q) > outwardDepth(lamp)),
                 "Sewage stays in front of the lights on " + face);
+        }
+    }
+
+    private static void checkProductLighting(Minecraft mc, DefinedMachineEntity machine) {
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(machine);
+        var unlit = NeoForgeRenderTypes.ITEM_UNLIT_TRANSLUCENT.get();
+        try (var storage = new ByteBufferBuilder(4096)) {
+            var vertices = new BufferBuilder(storage, unlit.mode(), unlit.format());
+            renderer.render(machine, 0, new PoseStack(), layer -> {
+                check(layer == unlit, "Working product uses the unlit item shader");
+                return vertices;
+            }, 0, OverlayTexture.NO_OVERLAY);
+            try (var mesh = vertices.buildOrThrow()) {
+                var data = mesh.vertexBuffer();
+                int uv2 = unlit.format().getOffset(VertexFormatElement.UV2);
+                for (int i = 0; i < mesh.drawState().vertexCount(); i++)
+                    check(data.getInt(i * unlit.format().getVertexSize() + uv2) == LightTexture.FULL_BRIGHT,
+                        "Working product emits full-bright vertices");
+            }
         }
     }
 
@@ -454,6 +490,7 @@ public final class RockStewClientSmoke {
         var face = quad.getDirection();
         var vertices = quad.getVertices();
         return Float.intBitsToFloat(vertices[0]) * face.getStepX()
+            + Float.intBitsToFloat(vertices[1]) * face.getStepY()
             + Float.intBitsToFloat(vertices[2]) * face.getStepZ();
     }
 

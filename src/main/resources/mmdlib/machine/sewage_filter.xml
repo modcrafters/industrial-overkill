@@ -13,12 +13,18 @@
   </appearance>
   <feature id="upgrades" gearbox="false"/>
   <recipe-type id="industrial_overkill:sewage_filter" declare="true" name="Sewage Filtering"/>
+  <storage>
+    <items id="items">
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+    </items>
+  </storage>
   <parts>
-    <tank id="raw_input" name="Input" capacity="4000" role="input" tooltip="waste.filter.input"/>
+    <tank id="raw_input" name="Input" capacity="10000" role="input" tooltip="waste.filter.input"/>
     <processor id="filter" recipe-type="industrial_overkill:sewage_filter"
                bindings="input=raw_input liquid=filtered_output solids=solids" filter-inputs="input"/>
     <inventory id="solids" name="Solid Output" count="9" role="output"/>
-    <tank id="filtered_output" name="Liquid Output" capacity="4000" role="output" tooltip="waste.filter.output"/>
+    <tank id="filtered_output" name="Liquid Output" capacity="10000" role="output" tooltip="waste.filter.output"/>
     <energy/>
   </parts>
 </machine>

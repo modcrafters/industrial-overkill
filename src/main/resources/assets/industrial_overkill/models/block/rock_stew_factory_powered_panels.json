@@ -1,18 +1,18 @@
 {
   "render_type": "minecraft:cutout",
   "textures": {
-    "particle": "#top",
-    "top": "industrial_overkill:block/resource/rock_stew/powered_top",
-    "front": "industrial_overkill:block/resource/_base/side_powered"
+    "particle": "#front",
+    "front": "industrial_overkill:block/resource/_base/side_powered",
+    "mixing": "industrial_overkill:block/resource/rock_stew/mixing"
   },
   "elements": [
     {
-      "from": [0, 16.01, 0],
-      "to": [16, 16.01, 16],
+      "from": [0, 4, -0.01],
+      "to": [16, 12, -0.01],
       "shade": false,
       "neoforge_data": {"block_light": 15, "sky_light": 15, "ambient_occlusion": false},
       "faces": {
-        "up": {"texture": "#top", "rotation": 180}
+        "north": {"uv": [0, 0, 16, 16], "texture": "#mixing"}
       }
     },
     {

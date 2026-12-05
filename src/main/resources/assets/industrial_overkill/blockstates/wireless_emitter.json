@@ -1,0 +1,56 @@
+{
+  "variants": {
+    "facing=up,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter"
+    },
+    "facing=up,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit"
+    },
+    "facing=down,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter",
+      "x": 180
+    },
+    "facing=down,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit",
+      "x": 180
+    },
+    "facing=north,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter",
+      "x": 90
+    },
+    "facing=north,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit",
+      "x": 90
+    },
+    "facing=east,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter",
+      "y": 90,
+      "x": 90
+    },
+    "facing=east,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit",
+      "y": 90,
+      "x": 90
+    },
+    "facing=south,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter",
+      "y": 180,
+      "x": 90
+    },
+    "facing=south,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit",
+      "y": 180,
+      "x": 90
+    },
+    "facing=west,lit=false": {
+      "model": "industrial_overkill:block/wireless_emitter",
+      "y": 270,
+      "x": 90
+    },
+    "facing=west,lit=true": {
+      "model": "industrial_overkill:block/wireless_emitter_lit",
+      "y": 270,
+      "x": 90
+    }
+  }
+}

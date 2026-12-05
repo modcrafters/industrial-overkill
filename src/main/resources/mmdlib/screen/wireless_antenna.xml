@@ -1,0 +1,17 @@
+<screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen" inventory="none"
+        title="wireless.emitter.title"
+        block-entity="net.modcrafters.minecraft.industrialoverkill.wireless.EmitterEntity">
+  <hbox padding="7" spacing="8" align="center">
+    <vbox spacing="4" align="center">
+      <custom id="channel" type="industrial_overkill:wireless_tuner" width="72" height="72" value="#getChannelId"/>
+      <hbox spacing="4" align="center">
+        <spacer/>
+        <io:wireless-overlay id="working_area" mode="range" tooltip="wireless.overlay.range.tip"/>
+        <io:wireless-overlay id="show_links" mode="links" tooltip="wireless.overlay.links.tip"/>
+        <spacer/>
+      </hbox>
+    </vbox>
+    <io:wireless-buffer id="buffer"/>
+  </hbox>
+  <popout id="info" kind="info" edge="left" text="wireless.emitter.info" value="#getStatus"/>
+</screen>

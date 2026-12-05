@@ -1,6 +1,16 @@
 {
   "sources": [
     {
+      "type": "minecraft:unstitch",
+      "resource": "industrial_overkill:atlas/logistics_pipe",
+      "divisor_x": 64,
+      "divisor_y": 32,
+      "regions": [
+        {"sprite": "industrial_overkill:block/logistics_pipe", "x": 0, "y": 0, "width": 32, "height": 32},
+        {"sprite": "industrial_overkill:block/logistics_pipe_collar", "x": 32, "y": 0, "width": 32, "height": 32}
+      ]
+    },
+    {
       "type": "minecraft:single",
       "resource": "industrial_overkill:atlas/gym_attachments",
       "sprite": "industrial_overkill:block/gym_attachment_faces"
@@ -21,6 +31,52 @@
         {"sprite": "industrial_overkill:block/gym_light", "x": 96, "y": 32, "width": 32, "height": 32},
         {"sprite": "industrial_overkill:block/gym_light_off", "x": 0, "y": 64, "width": 32, "height": 32},
         {"sprite": "industrial_overkill:block/gym_work_light", "x": 32, "y": 64, "width": 32, "height": 32}
+      ]
+    },
+    {
+      "type": "minecraft:unstitch",
+      "resource": "industrial_overkill:atlas/wireless_emitter",
+      "divisor_x": 64,
+      "divisor_y": 64,
+      "regions": [
+        {"sprite": "industrial_overkill:block/wireless_emitter/frame", "x": 0, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/enamel", "x": 16, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/metal", "x": 32, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/copper", "x": 48, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/edge", "x": 0, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/ceramic", "x": 16, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/lens", "x": 32, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/highlight", "x": 48, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/panel", "x": 0, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/trim", "x": 16, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/panel_2", "x": 0, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/alloy_2", "x": 16, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/panel_3", "x": 32, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_emitter/alloy_3", "x": 48, "y": 48, "width": 16, "height": 16}
+      ]
+    },
+    {
+      "type": "minecraft:unstitch",
+      "resource": "industrial_overkill:atlas/wireless_receiver",
+      "divisor_x": 64,
+      "divisor_y": 64,
+      "regions": [
+        {"sprite": "industrial_overkill:block/wireless_receiver/frame", "x": 0, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/enamel", "x": 16, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/metal", "x": 32, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/copper", "x": 48, "y": 0, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/edge", "x": 0, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/ceramic", "x": 16, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/lens", "x": 32, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/highlight", "x": 48, "y": 16, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/panel", "x": 0, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/trim", "x": 16, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/rubber", "x": 32, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/socket", "x": 48, "y": 32, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/panel_2", "x": 0, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/alloy_2", "x": 16, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/panel_3", "x": 32, "y": 48, "width": 16, "height": 16},
+        {"sprite": "industrial_overkill:block/wireless_receiver/alloy_3", "x": 48, "y": 48, "width": 16, "height": 16}
       ]
     }
   ]

@@ -1,0 +1,9 @@
+{
+  "values": {
+    "minecraft:azure_bluet": {
+      "logs": "#industrial_overkill_test:orchard_logs",
+      "leaves": ["minecraft:sponge", "minecraft:wet_sponge"],
+      "wide_trunk": true
+    }
+  }
+}

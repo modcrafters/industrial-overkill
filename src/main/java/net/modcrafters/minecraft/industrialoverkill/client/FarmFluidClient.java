@@ -20,6 +20,7 @@ public final class FarmFluidClient {
 
     @SubscribeEvent
     public static void extensions(RegisterClientExtensionsEvent event) {
+        registerFluid(event, FarmFluids.BIRCH_SAP);
         registerFluid(event, FarmFluids.SEWAGE);
         registerFluid(event, FarmFluids.FILTERED_SEWAGE);
     }
@@ -39,12 +40,13 @@ public final class FarmFluidClient {
 
     @SubscribeEvent
     public static void bucketColors(RegisterColorHandlersEvent.Item event) {
-        event.register(new DynamicFluidContainerModel.Colors(), FarmFluids.SEWAGE.bucket.get(), FarmFluids.FILTERED_SEWAGE.bucket.get());
+        event.register(new DynamicFluidContainerModel.Colors(), FarmFluids.BIRCH_SAP.bucket.get(), FarmFluids.SEWAGE.bucket.get(), FarmFluids.FILTERED_SEWAGE.bucket.get());
     }
 
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
+            translucent(FarmFluids.BIRCH_SAP);
             translucent(FarmFluids.SEWAGE);
             translucent(FarmFluids.FILTERED_SEWAGE);
         });

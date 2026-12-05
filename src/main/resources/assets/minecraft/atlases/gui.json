@@ -1,0 +1,7 @@
+{
+  "sources": [
+    {"type": "minecraft:single", "resource": "minecraft:item/honey_bottle", "sprite": "industrial_overkill:hive_bottle"},
+    {"type": "minecraft:single", "resource": "minecraft:item/honeycomb", "sprite": "industrial_overkill:hive_comb"},
+    {"type": "minecraft:single", "resource": "minecraft:block/beehive_front_honey", "sprite": "industrial_overkill:hive_both"}
+  ]
+}

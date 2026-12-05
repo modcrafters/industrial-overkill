@@ -1,6 +1,7 @@
 {
   "parent": "industrial_overkill:block/machine/powered_sides",
   "textures": {
-    "lights": "industrial_overkill:block/ranching/_base/side_powered"
+    "lights": "industrial_overkill:block/ranching/_base/side_powered",
+    "lid": "industrial_overkill:block/ranching/_base/top_powered"
   }
 }

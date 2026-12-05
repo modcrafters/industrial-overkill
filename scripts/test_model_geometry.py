@@ -13,6 +13,55 @@ def box(lo, hi, face='up'):
 
 
 class ModelGeometryTests(unittest.TestCase):
+    def test_wireless_models_have_no_overlapping_faces(self):
+        assets = Path(__file__).resolve().parents[1]/'src/main/resources/assets/industrial_overkill'
+        state = json.loads((assets/'blockstates/wireless_receiver.json').read_text())
+        assembled = []
+        for part in state['multipart']:
+            variant = part['apply']
+            model = variant['model'].split(':')[1]
+            elements = model_elements(json.loads((assets/'models'/f'{model}.json').read_text()))
+            if 'y' in variant:
+                for element in elements:
+                    self.assertNotIn('rotation', element)
+                    element['rotation'] = {'axis':'y', 'angle':-variant['y'], 'origin':[8,8,8]}
+            assembled.extend(elements)
+        check_coplanar_faces('receiver with all six cables', assembled)
+
+    def test_emitter_mount_and_channel_light(self):
+        assets = Path(__file__).resolve().parents[1]/'src/main/resources/assets/industrial_overkill'
+        variants = json.loads((assets/'blockstates/wireless_emitter.json').read_text())['variants']
+
+        def read_model(reference):
+            path = reference.removeprefix('industrial_overkill:')
+            return json.loads((assets/'models'/f'{path}.json').read_text())
+
+        receiver = read_model('industrial_overkill:block/wireless_receiver')
+        receiver_tips = [e for e in receiver['elements'] if e['name'] == 'Channel tip']
+        self.assertEqual(len(receiver_tips), 2)
+        for facing, yaw in [('north',0), ('east',90), ('south',180), ('west',270), ('up',0), ('down',0)]:
+            for lit in (False, True):
+                key = f'facing={facing},lit={str(lit).lower()}'
+                with self.subTest(state=key):
+                    variant = variants[key]
+                    self.assertEqual(variant.get('x', 0), {'up':0, 'down':180}.get(facing, 90))
+                    self.assertEqual(variant.get('y', 0), yaw)
+                    self.assertEqual(variant['model'], variants[f'facing=up,lit={str(lit).lower()}']['model'])
+                    children = read_model(variant['model'])['children']
+                    parts = {name: model_elements(read_model(child['parent'])) for name, child in children.items()}
+                    tip, *contacts = parts['tip']
+                    self.assertEqual(bool(contacts), lit)
+                    self.assertEqual(tip['rotation']['angle'], 45)
+                    lens_texture = read_model(children['tip']['parent'])['textures']['lens']
+                    self.assertEqual(lens_texture, 'industrial_overkill:block/wireless_emitter/lens')
+                    self.assertEqual(receiver['textures']['lens'], 'industrial_overkill:block/wireless_receiver/lens')
+                    for lens in [tip, *receiver_tips]:
+                        self.assertFalse(lens['shade'])
+                        self.assertEqual(lens['neoforge_data'], {'block_light':15, 'sky_light':15, 'ambient_occlusion':False})
+                        for face in lens['faces'].values():
+                            self.assertEqual(face, {'texture':'#lens', 'tintindex':0, 'uv':[8,8,9,9]})
+                    check_coplanar_faces(key, [e for elements in parts.values() for e in elements])
+
     def test_original_courier_floor_overlap(self):
         self.assertTrue(coplanar_overlaps([
             box([0,0,0],[16,3,16]), box([1,2.9,1],[15,3,15])]))

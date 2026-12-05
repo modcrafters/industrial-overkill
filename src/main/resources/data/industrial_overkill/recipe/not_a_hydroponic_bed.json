@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["IDI", "CBC", "IRI"],
+  "key": {
+    "I": {"item": "minecraft:iron_ingot"},
+    "D": {"item": "minecraft:dirt"},
+    "C": {"item": "minecraft:copper_ingot"},
+    "B": {"item": "minecraft:bucket"},
+    "R": {"item": "minecraft:redstone"}
+  },
+  "result": {"id": "industrial_overkill:not_a_hydroponic_bed"}
+}

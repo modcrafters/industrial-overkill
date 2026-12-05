@@ -1,0 +1,12 @@
+{
+  "parent": "industrial_overkill:block/wireless_receiver",
+  "textures": {
+    "panel": "industrial_overkill:block/wireless_receiver/panel_3",
+    "trim": "industrial_overkill:block/wireless_receiver/panel_3",
+    "enamel": "industrial_overkill:block/wireless_receiver/panel_3",
+    "copper": "industrial_overkill:block/wireless_receiver/alloy_3",
+    "metal": "industrial_overkill:block/wireless_receiver/alloy_3",
+    "edge": "industrial_overkill:block/wireless_receiver/alloy_3",
+    "particle": "industrial_overkill:block/wireless_receiver/panel_3"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "parent": "industrial_overkill:block/machine/agricultural",
+  "loader": "neoforge:composite",
+  "children": {
+    "rig": {"parent": "industrial_overkill:block/arborist_rig_body"},
+    "tree_emblem": {
+      "render_type": "minecraft:cutout",
+      "textures": {"tree": "industrial_overkill:block/agricultural/arborist_rig/front", "particle": "#tree"},
+      "elements": [{
+        "from": [0, 0, -0.005],
+        "to": [16, 16, -0.005],
+        "faces": {
+          "north": {"uv": [0, 0, 16, 16], "texture": "#tree", "cullface": "north"}
+        }
+      }]
+    }
+  }
+}

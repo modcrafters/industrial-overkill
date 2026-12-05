@@ -1,0 +1,69 @@
+{
+  "parent": "industrial_overkill:block/machine/agricultural",
+  "textures": {
+    "front": "industrial_overkill:block/agricultural/not_a_hydroponic_bed/front",
+    "top": "industrial_overkill:block/agricultural/not_a_hydroponic_bed/top",
+    "soil": "minecraft:block/dirt",
+    "liner": "minecraft:block/stripped_spruce_log"
+  },
+  "elements": [
+    {
+      "name": "bed",
+      "from": [0, 0, 0], "to": [16, 14.5, 16],
+      "faces": {
+        "north": {"texture": "#front", "cullface": "north"},
+        "east": {"texture": "#side", "cullface": "east"},
+        "south": {"texture": "#side", "cullface": "south"},
+        "west": {"texture": "#side", "cullface": "west"},
+        "down": {"texture": "#bottom", "cullface": "down"}
+      }
+    },
+    {
+      "name": "soil_surface",
+      "from": [3, 14.5, 3], "to": [13, 14.5, 13],
+      "faces": {
+        "up": {"uv": [0, 0, 16, 16], "texture": "#soil"}
+      }
+    },
+    {
+      "name": "north_rim",
+      "from": [0, 14.5, 0], "to": [16, 16, 3],
+      "faces": {
+        "north": {"texture": "#front", "cullface": "north"},
+        "south": {"texture": "#liner"},
+        "west": {"texture": "#side", "cullface": "west"},
+        "east": {"texture": "#side", "cullface": "east"},
+        "up": {"texture": "#top"}
+      }
+    },
+    {
+      "name": "south_rim",
+      "from": [0, 14.5, 13], "to": [16, 16, 16],
+      "faces": {
+        "north": {"texture": "#liner"},
+        "south": {"texture": "#side", "cullface": "south"},
+        "west": {"texture": "#side", "cullface": "west"},
+        "east": {"texture": "#side", "cullface": "east"},
+        "up": {"texture": "#top"}
+      }
+    },
+    {
+      "name": "west_rim",
+      "from": [0, 14.5, 3], "to": [3, 16, 13],
+      "faces": {
+        "west": {"texture": "#side", "cullface": "west"},
+        "east": {"texture": "#liner"},
+        "up": {"texture": "#top"}
+      }
+    },
+    {
+      "name": "east_rim",
+      "from": [13, 14.5, 3], "to": [16, 16, 13],
+      "faces": {
+        "west": {"texture": "#liner"},
+        "east": {"texture": "#side", "cullface": "east"},
+        "up": {"texture": "#top"}
+      }
+    }
+  ]
+}

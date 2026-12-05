@@ -15,7 +15,12 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import org.slf4j.Logger;
 
 import net.modcrafters.minecraft.industrialoverkill.gym.AnimalGym;
+import net.modcrafters.minecraft.industrialoverkill.logistics.LogisticsPipeBlock;
+import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
+import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainScreen;
+import net.modcrafters.minecraft.industrialoverkill.agri.AgriFertilizerMigration;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriPellets;
+import net.modcrafters.minecraft.industrialoverkill.bed.PlantingBedEntity;
 import net.modcrafters.minecraft.industrialoverkill.courier.CourierOccupantLoot;
 import net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
@@ -39,7 +44,16 @@ public final class IndustrialOverkill {
         NeoForgeMod.enableMilkFluid();
         SOUNDS.register(bus);
         FarmSupplies.register(bus);
+        AgriBrainScreen.register();
+        PlantingBedEntity.register(bus);
+        net.modcrafters.minecraft.industrialoverkill.wireless.WirelessPower.register(bus);
+        net.modcrafters.minecraft.industrialoverkill.arborist.CuttingSlot.register();
+        net.modcrafters.minecraft.industrialoverkill.arborist.ArboristModeButton.register();
+        AgriFertilizerMigration.register();
+        net.modcrafters.minecraft.industrialoverkill.arborist.ArboristInventoryMigration.register();
         FarmFluids.register(bus);
+        bus.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::register);
+        NeoForge.EVENT_BUS.addListener(net.modcrafters.minecraft.industrialoverkill.arborist.TreeProducts::reload);
         CourierOccupantLoot.register(bus);
         RanchAddons.register(bus);
         FarmRecipeBooks.register();
@@ -47,6 +61,8 @@ public final class IndustrialOverkill {
         net.modcrafters.minecraft.industrialoverkill.stew.RockStewConfig.register(bus, container);
         net.modcrafters.minecraft.industrialoverkill.stew.RockStewRecipes.register(bus);
         AnimalGym.register(bus);
+        OmnivorousGenerator.register(bus);
+        LogisticsPipeBlock.register(bus);
         net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock.register(bus);
         net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades.register(bus);
         net.modcrafters.minecraft.industrialoverkill.gym.GymAnimalRecipe.register(bus);

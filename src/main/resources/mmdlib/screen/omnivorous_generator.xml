@@ -1,0 +1,40 @@
+<screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen"
+        title="block.industrial_overkill.omnivorous_generator"
+        block-entity="net.modcrafters.minecraft.industrialoverkill.power.GeneratorEntity" extends="mmdlib:base_powered_machine">
+  <fill name="machine">
+    <hbox spacing="6" align="center">
+      <fluid-tank id="catalyst" tank="0" orientation="vertical" length="3s"/>
+      <inventory storage="items"><item-slot id="fuel" index="0" tooltip="omnivore.fuel"/></inventory>
+      <io:burn-arrow id="burn" value="#getProgress" max="#getTime" jei-recipes="industrial_overkill:omnivorous_generator"/>
+      <inventory storage="items" columns="2" spacing="2">
+        <item-slot id="containers" index="1" tooltip="omnivore.containers"/>
+        <item-slot id="output2" index="2" tooltip="omnivore.containers"/>
+        <item-slot id="output3" index="3" tooltip="omnivore.containers"/>
+        <item-slot id="output4" index="4" tooltip="omnivore.containers"/>
+      </inventory>
+      <fluid-tank id="byproduct" tank="1" orientation="vertical" length="3s"/>
+    </hbox>
+  </fill>
+  <fill name="inventory_controls"/>
+  <fill name="upgrades">
+    <upgrades-drawer id="upgrades">
+      <vbox padding="0" spacing="0" align="center">
+        <inventory storage="upgrades" columns="3" spacing="2">
+          <upgrade-slot id="upgrades_0" index="0" item-tag="industrial_overkill:wireless_emitters"/>
+          <upgrade-slot id="upgrades_1" index="1" item-tag="industrial_overkill:wireless_emitters"/>
+          <upgrade-slot id="upgrades_2" index="2" item-tag="industrial_overkill:wireless_emitters"/>
+        </inventory>
+        <io:wireless-settings id="wireless_settings">
+          <label text="wireless.channel_label"/>
+          <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
+          <hbox spacing="4" align="center">
+            <spacer/>
+            <io:wireless-overlay id="working_area" mode="range" tooltip="wireless.overlay.range.tip"/>
+            <io:wireless-overlay id="show_links" mode="links" tooltip="wireless.overlay.links.tip"/>
+            <spacer/>
+          </hbox>
+        </io:wireless-settings>
+      </vbox>
+    </upgrades-drawer>
+  </fill>
+</screen>

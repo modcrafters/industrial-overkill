@@ -1,0 +1,146 @@
+{
+  "parent": "industrial_overkill:block/machine/agricultural",
+  "loader": "neoforge:composite",
+  "children": {
+    "casing": {
+      "parent": "industrial_overkill:block/machine/agricultural"
+    },
+    "perch": {
+      "textures": {
+        "wood": "minecraft:block/stripped_spruce_log",
+        "brass": "minecraft:block/cut_copper",
+        "iron": "minecraft:block/iron_block"
+      },
+      "elements": [
+        {
+          "from": [
+            3,
+            15.8,
+            6
+          ],
+          "to": [
+            13,
+            16.6,
+            10
+          ],
+          "faces": {
+            "down": {
+              "texture": "#brass"
+            },
+            "up": {
+              "texture": "#brass"
+            },
+            "north": {
+              "texture": "#brass"
+            },
+            "south": {
+              "texture": "#brass"
+            },
+            "east": {
+              "texture": "#brass"
+            },
+            "west": {
+              "texture": "#brass"
+            }
+          }
+        },
+        {
+          "from": [
+            5,
+            16,
+            7
+          ],
+          "to": [
+            6,
+            20.8,
+            9
+          ],
+          "faces": {
+            "down": {
+              "texture": "#iron"
+            },
+            "up": {
+              "texture": "#iron"
+            },
+            "north": {
+              "texture": "#iron"
+            },
+            "south": {
+              "texture": "#iron"
+            },
+            "east": {
+              "texture": "#iron"
+            },
+            "west": {
+              "texture": "#iron"
+            }
+          }
+        },
+        {
+          "from": [
+            10,
+            16,
+            7
+          ],
+          "to": [
+            11,
+            20.8,
+            9
+          ],
+          "faces": {
+            "down": {
+              "texture": "#iron"
+            },
+            "up": {
+              "texture": "#iron"
+            },
+            "north": {
+              "texture": "#iron"
+            },
+            "south": {
+              "texture": "#iron"
+            },
+            "east": {
+              "texture": "#iron"
+            },
+            "west": {
+              "texture": "#iron"
+            }
+          }
+        },
+        {
+          "from": [
+            2,
+            19.5,
+            6.8
+          ],
+          "to": [
+            14,
+            20.5,
+            9.2
+          ],
+          "faces": {
+            "down": {
+              "texture": "#wood"
+            },
+            "up": {
+              "texture": "#wood"
+            },
+            "north": {
+              "texture": "#wood"
+            },
+            "south": {
+              "texture": "#wood"
+            },
+            "east": {
+              "texture": "#wood"
+            },
+            "west": {
+              "texture": "#wood"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

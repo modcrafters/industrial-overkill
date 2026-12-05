@@ -3,4 +3,18 @@
   <feature id="redstone" default-mode="pause-while-powered">
     <drawer order="20"/>
   </feature>
+  <feature id="wireless_receiver" type="industrial_overkill:wireless_receiver"/>
+  <screen xmlns="https://moddev.zone/mmdlib/screen">
+    <fill name="upgrades">
+      <upgrades-drawer xmlns:io="https://moddev.zone/industrial-overkill/screen" id="upgrades">
+        <vbox padding="0" spacing="0" align="center">
+          <machine-upgrades storage="upgrades"/>
+          <io:wireless-settings id="wireless_settings">
+            <label text="wireless.channel_label"/>
+            <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
+          </io:wireless-settings>
+        </vbox>
+      </upgrades-drawer>
+    </fill>
+  </screen>
 </machine>

@@ -31,39 +31,49 @@ import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 
-/** The half-block above a machine reserves its roof equipment and owns no contents. */
+/** Reserves the block above an agricultural machine and forwards interaction to its controller. */
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID)
 public final class AgriDockBlock extends Block {
     private static final ResourceKey<Block> CONTROLLER = ResourceKey.create(Registries.BLOCK,
         ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "agri_brain"));
     private static final ResourceKey<Block> RANCH = ResourceKey.create(Registries.BLOCK,
         ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "ranch_controller"));
+    private static final ResourceKey<Block> BED = ResourceKey.create(Registries.BLOCK,
+        ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "not_a_hydroponic_bed"));
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(IndustrialOverkill.MOD_ID);
     private static final java.util.function.Supplier<AgriDockBlock> DOCK = registerRoof("agri_brain_dock", CONTROLLER);
     private static final java.util.function.Supplier<AgriDockBlock> ANTENNA = registerRoof("ranch_antenna_mount", RANCH);
+    private static final java.util.function.Supplier<AgriDockBlock> CROP_SPACE = registerRoof("planting_bed_crop_space", BED);
     // Reserve the full half-block even when the animated equipment moves away.
     private static final VoxelShape LANDING_BAY = box(0, 0, 0, 16, 8, 16);
+    private static final VoxelShape CROP_OUTLINE = box(3, 0, 3, 13, 8.5, 13);
     private final ResourceKey<Block> controller;
 
-    private AgriDockBlock(ResourceKey<Block> controller) {
-        super(Properties.of().strength(3.5f).sound(SoundType.METAL).forceSolidOn().noOcclusion().noLootTable()
-            .pushReaction(PushReaction.BLOCK));
+    private AgriDockBlock(ResourceKey<Block> controller, Properties properties) {
+        super(properties);
         this.controller = controller;
     }
 
     private static java.util.function.Supplier<AgriDockBlock> registerRoof(String id, ResourceKey<Block> controller) {
-        return BLOCKS.register(id, () -> new AgriDockBlock(controller));
+        return BLOCKS.register(id, () -> {
+            var properties = Properties.of().strength(3.5f).sound(SoundType.METAL).forceSolidOn()
+                .noOcclusion().noLootTable().pushReaction(PushReaction.BLOCK);
+            return new AgriDockBlock(controller, controller.equals(BED) ? properties.noCollission() : properties);
+        });
     }
 
     public static void register(IEventBus bus) { BLOCKS.register(bus); }
 
     public static boolean isController(BlockState state) { return state.is(CONTROLLER); }
 
-    public static boolean hasRoofExtension(BlockState state) { return state.is(CONTROLLER) || state.is(RANCH); }
+    public static boolean hasRoofExtension(BlockState state) { return state.is(CONTROLLER) || state.is(RANCH) || state.is(BED); }
 
     public static boolean isRanchMount(BlockState state) { return state.is(ANTENNA.get()); }
 
+    public static boolean isCropSpace(BlockState state) { return state.is(CROP_SPACE.get()); }
+
     private static BlockState roof(BlockState controller) {
+        if (controller.is(BED)) return CROP_SPACE.get().defaultBlockState();
         return (controller.is(RANCH) ? ANTENNA : DOCK).get().defaultBlockState();
     }
 
@@ -81,7 +91,7 @@ public final class AgriDockBlock extends Block {
 
     @Override
     protected VoxelShape getShape(BlockState state, BlockGetter world, BlockPos pos, CollisionContext context) {
-        return LANDING_BAY;
+        return controller.equals(BED) ? CROP_OUTLINE : LANDING_BAY;
     }
 
     @Override

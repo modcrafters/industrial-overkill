@@ -13,13 +13,15 @@
   </appearance>
   <storage>
     <fluids id="fluids">
-      <tank id="sewage" name="Liquid Input" capacity="4000" role="input" fluid-tag="industrial_overkill:fertilizer_maker_inputs"/>
-      <tank id="water" name="Water Output" capacity="4000" role="output" fluid="minecraft:water"/>
+      <tank id="sewage" name="Liquid Input" capacity="10000" role="input" fluid-tag="industrial_overkill:fertilizer_maker_inputs"/>
+      <tank id="water" name="Water Output" capacity="10000" role="output" fluid="minecraft:water"/>
     </fluids>
     <items id="items">
       <slots id="seeds" name="Compostable Seeds" count="4" role="input" item-tag="industrial_overkill:compostable_seeds"/>
       <slots id="cake" name="Filter Cake" count="1" role="input" item-tag="industrial_overkill:filter_cake"/>
       <slots id="output" name="Fertilizer" count="3" role="output"/>
+      <slots id="upgrades" name="Upgrades" count="3" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
     </items>
   </storage>
   <processor id="maker" class="net.modcrafters.minecraft.industrialoverkill.waste.FertilizerMakerProcessor"/>

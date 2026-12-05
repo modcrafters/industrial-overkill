@@ -26,6 +26,10 @@ if (mmdlibVersion.isBlank()) {
 repositories {
     mavenCentral()
     maven { url = 'https://maven.blamejared.com' }
+    maven {
+        url = 'https://api.modrinth.com/maven'
+        content { includeModule 'maven.modrinth', 'jade' }
+    }
     // Resolve MMDLib exclusively from the selected repository: never silently fall back.
     exclusiveContent {
         forRepository {
@@ -39,7 +43,15 @@ repositories {
     }
 }
 
+// Include Jade in IntelliJ's playable client and server runs without publishing it.
+configurations {
+    jadeDev { canBeConsumed = false }
+    compileOnly.extendsFrom jadeDev
+    runtimeClasspath.extendsFrom jadeDev
+}
+
 dependencies {
+    jadeDev "maven.modrinth:jade:${jade_version}"
     compileOnly "mezz.jei:jei-1.21.1-common-api:${jei_version}"
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
     if (!providers.gradleProperty('withoutJei').isPresent()) {
@@ -113,10 +125,15 @@ idea { module { downloadSources = true } }
 sourceSets {
     gymTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+        // Mock GameTest players cannot negotiate Jade's login payloads.
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath.minus(configurations.jadeDev)
     }
 }
 neoForge.addModdingDependenciesTo(sourceSets.gymTest)
+// Minecraft 1.21.1 skips its frame limiter at the slider maximum (260).
+def pipeLayers = providers.gradleProperty('pipeLayers').isPresent()
+def pipeFps = 240
+def pipeClientDir = layout.buildDirectory.dir(pipeLayers ? 'pipe-client-layers' : 'pipe-client-performance')
 neoForge {
     mods {
         gymTest { sourceSet sourceSets.main; sourceSet sourceSets.gymTest }
@@ -127,10 +144,13 @@ neoForge {
             gameDirectory = layout.buildDirectory.dir('gym-gametest')
             sourceSet = sourceSets.gymTest
             loadedMods = [neoForge.mods.gymTest]
-            systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('creativeTabsOnly').isPresent()
+            systemProperty 'neoforge.enabledGameTestNamespaces', providers.gradleProperty('pipeRecoveryOnly').isPresent()
+                    ? 'industrial_overkill_pipe_recovery' : providers.gradleProperty('pipePerformance').isPresent()
+                    ? 'industrial_overkill_pipe_perf' : providers.gradleProperty('creativeTabsOnly').isPresent()
                     ? 'industrial_overkill_tabs' : providers.gradleProperty('agriBrainOnly').isPresent()
                     ? 'industrial_overkill_agri' : providers.gradleProperty('rockStewOnly').isPresent()
-                    ? 'industrial_overkill_stew' : "${mod_id},industrial_overkill_stew,industrial_overkill_agri,industrial_overkill_tabs"
+                    ? 'industrial_overkill_stew' : providers.gradleProperty('wirelessOnly').isPresent()
+                    ? 'industrial_overkill_wireless' : "${mod_id},industrial_overkill_stew,industrial_overkill_agri,industrial_overkill_tabs,industrial_overkill_wireless,industrial_overkill_pipe_recovery"
         }
         critterCourierClientSmoke {
             client()
@@ -157,6 +177,16 @@ neoForge {
             loadedMods = [neoForge.mods.gymTest]
             systemProperty 'industrialoverkill.jeiSmoke', 'true'
             programArguments.addAll '--width', '1280', '--height', '1200'
+        }
+        pipeClientPerformance {
+            client()
+            gameDirectory = pipeClientDir
+            sourceSet = sourceSets.gymTest
+            loadedMods = [neoForge.mods.gymTest]
+            systemProperty 'industrialoverkill.pipeClientPerformance', 'true'
+            systemProperty 'industrialoverkill.pipeFps', pipeFps.toString()
+            systemProperty 'industrialoverkill.pipeLayers', pipeLayers.toString()
+            programArguments.addAll '--width', '1280', '--height', '960'
         }
         gymPerformance {
             client()
@@ -229,6 +259,19 @@ tasks.named('runGymClientSmoke') {
         def log = layout.buildDirectory.file('gym-client-smoke/logs/latest.log').get().asFile
         if (!log.exists() || !log.text.contains('ANIMAL_GYM_CLIENT_PASS') || log.text.contains('ANIMAL_GYM_CLIENT_FAIL'))
             throw new GradleException('Animal Gym client smoke failed; inspect ' + log)
+    }
+}
+
+tasks.named('runPipeClientPerformance') {
+    doFirst {
+        def folder = pipeClientDir.get().asFile
+        folder.mkdirs()
+        new File(folder, 'options.txt').text = "guiScale:2\nmaxFps:${pipeFps}\nenableVsync:false\nonboardAccessibility:false\npauseOnLostFocus:false\nrenderDistance:8\nsimulationDistance:6\n"
+    }
+    doLast {
+        def log = pipeClientDir.map { it.file('logs/latest.log') }.get().asFile
+        if (!log.exists() || !log.text.contains('PIPE_CLIENT_PASS') || log.text.contains('PIPE_CLIENT_FAIL'))
+            throw new GradleException('Pipe client benchmark failed; inspect ' + log)
     }
 }
 

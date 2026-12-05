@@ -1,0 +1,7 @@
+{
+  "textures": {"dark":"minecraft:block/polished_deepslate","band":"minecraft:block/iron_block"},
+  "elements": [
+    {"from":[0,-4,-4],"to":[1.4,1,2],"faces":{"down":{"texture":"#dark"},"up":{"texture":"#dark"},"north":{"texture":"#dark"},"south":{"texture":"#dark"},"east":{"texture":"#dark"},"west":{"texture":"#dark"}}},
+    {"from":[-0.1,-2.6,-2],"to":[1.5,-1.6,1],"faces":{"down":{"texture":"#band"},"up":{"texture":"#band"},"north":{"texture":"#band"},"south":{"texture":"#band"},"east":{"texture":"#band"},"west":{"texture":"#band"}}}
+  ]
+}

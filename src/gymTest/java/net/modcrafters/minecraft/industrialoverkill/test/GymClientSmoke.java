@@ -1,11 +1,15 @@
 package net.modcrafters.minecraft.industrialoverkill.test;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.ByteBufferBuilder;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -25,6 +29,7 @@ import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.minecraft.world.phys.BlockHitResult;
@@ -33,6 +38,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.client.model.IQuadTransformer;
@@ -45,6 +51,8 @@ import net.modcrafters.minecraft.industrialoverkill.client.GymFoodDisplay;
 import net.modcrafters.minecraft.industrialoverkill.gym.AnimalGym;
 import net.modcrafters.minecraft.industrialoverkill.gym.AnimalGymEntity;
 import net.modcrafters.minecraft.industrialoverkill.gym.GymAnimalFit;
+import net.modcrafters.minecraft.industrialoverkill.power.GeneratorEntity;
+import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
@@ -258,6 +266,8 @@ public final class GymClientSmoke {
                     POS.west().above()) < 12)
                     throw new AssertionError("Working lamps must illuminate the animal space");
                 verifyGantryLighting(mc);
+                verifyGeneratorFront(mc);
+                verifyFireboxItemLighting(mc);
                 var atlas = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
                 var faceAtlasId = AnimalGym.id("block/gym_attachment_faces");
                 var faceAtlas = atlas.apply(faceAtlasId).contents();
@@ -281,20 +291,21 @@ public final class GymClientSmoke {
                     if (model == mc.getModelManager().getMissingModel() || quads.size() != 12)
                         throw new AssertionError("Work lamps must bake a lens on each side: " + name);
                 }
-                var poweredSides = mc.getModelManager()
+                var poweredCasing = mc.getModelManager()
                     .getModel(net.minecraft.client.resources.model.ModelResourceLocation
-                        .standalone(AnimalGym.id("block/machine/generator_powered_sides")));
-                var poweredQuads = poweredSides.getQuads(null, null,
+                        .standalone(AnimalGym.id("block/gym_powered_casing")));
+                var poweredQuads = poweredCasing.getQuads(null, null,
                     net.minecraft.util.RandomSource.create(42));
                 var poweredTexture = AnimalGym.id("block/generator/_base/side_powered");
-                if (poweredSides == mc.getModelManager().getMissingModel()
-                    || poweredQuads.size() != 4 || poweredQuads.stream().anyMatch(quad ->
-                        !quad.getSprite().contents().name().equals(poweredTexture)))
-                    throw new AssertionError(
-                        "Controller overlay must bake four generator light faces");
+                var lidTexture = AnimalGym.id("block/generator/gym/top_powered");
+                if (poweredQuads.size() != 5 || poweredQuads.stream().map(q -> q.getDirection()).distinct().count() != 5)
+                    throw new AssertionError("Controller overlay must bake four sides and a lid");
                 for (var quad : poweredQuads) {
                     var face = quad.getDirection();
-                    int axis = face.getAxis() == Direction.Axis.X ? 0 : 2;
+                    if (face == Direction.DOWN || !quad.getSprite().contents().name()
+                        .equals(face == Direction.UP ? lidTexture : poweredTexture))
+                        throw new AssertionError("Unexpected controller overlay on " + face);
+                    int axis = face.getAxis().choose(0, 1, 2);
                     float plane = face.getAxisDirection() == Direction.AxisDirection.POSITIVE ? 1 : 0;
                     for (int vertex = 0; vertex < 4; vertex++) {
                         int offset = vertex * IQuadTransformer.STRIDE + IQuadTransformer.POSITION;
@@ -511,6 +522,59 @@ public final class GymClientSmoke {
             fail(failure);
         }
     }
+    private static void verifyGeneratorFront(Minecraft mc) {
+        var fire = AnimalGym.id("block/generator/omnivorous/fire_animation");
+        var sprite = mc.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS).apply(fire).contents();
+        if (sprite.width() != 16 || sprite.height() != 13 || sprite.getUniqueFrames().count() != 6)
+            throw new AssertionError("The generator fire must load as six 16×13 frames");
+
+        var idleFront = AnimalGym.id("block/generator/omnivorous/front");
+        var workingFront = AnimalGym.id("block/generator/omnivorous/front_working");
+        var generator = OmnivorousGenerator.BLOCK.get().defaultBlockState()
+            .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        for (boolean lit : new boolean[]{false, true}) {
+            var state = generator.setValue(BlockStateProperties.LIT, lit);
+            var textures = mc.getBlockRenderer().getBlockModel(state)
+                .getQuads(state, Direction.NORTH, RandomSource.create(42), ModelData.EMPTY, RenderType.cutout())
+                .stream().map(quad -> quad.getSprite().contents().name()).toList();
+            if (textures.contains(fire) != lit || textures.contains(workingFront) != lit
+                || textures.contains(idleFront) == lit)
+                throw new AssertionError("Unexpected generator front textures for lit=" + lit + ": " + textures);
+            var lid = AnimalGym.id("block/generator/_base/top_powered");
+            boolean hasLidLights = mc.getBlockRenderer().getBlockModel(state)
+                .getQuads(state, Direction.UP, RandomSource.create(42), ModelData.EMPTY, RenderType.cutout())
+                .stream().anyMatch(quad -> quad.getSprite().contents().name().equals(lid));
+            if (hasLidLights != lit)
+                throw new AssertionError("Unexpected generator lid lighting for lit=" + lit);
+        }
+    }
+
+    private static void verifyFireboxItemLighting(Minecraft mc) {
+        var state = OmnivorousGenerator.BLOCK.get().defaultBlockState().setValue(BlockStateProperties.LIT, true);
+        var generator = new GeneratorEntity(POS.above(6), state);
+        generator.setLevel(mc.level);
+        var registries = mc.level.registryAccess();
+        var update = generator.getUpdateTag(registries);
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(generator);
+        var unlit = NeoForgeRenderTypes.ITEM_UNLIT_TRANSLUCENT.get();
+        for (var fuel : java.util.List.of(Items.COAL, Items.OAK_LOG)) {
+            update.getCompound("mmdlib_machine").put("burning_item", fuel.getDefaultInstance().save(registries));
+            generator.loadWithComponents(update, registries);
+            try (var storage = new ByteBufferBuilder(4096)) {
+                var vertices = new BufferBuilder(storage, unlit.mode(), unlit.format());
+                renderer.render(generator, 0, new PoseStack(), layer -> {
+                    if (layer != unlit) throw new AssertionError("Firebox fuel uses directional shading: " + fuel);
+                    return vertices;
+                }, 0, OverlayTexture.NO_OVERLAY);
+                try (var mesh = vertices.buildOrThrow()) {
+                    int lightOffset = unlit.format().getOffset(com.mojang.blaze3d.vertex.VertexFormatElement.UV2);
+                    if (mesh.vertexBuffer().getInt(lightOffset) != LightTexture.FULL_BRIGHT)
+                        throw new AssertionError("Firebox fuel loses brightness in darkness: " + fuel);
+                }
+            }
+        }
+    }
+
     private static void verifyGantryLighting(Minecraft mc) {
         var level = mc.level;
         var state = level.getBlockState(POS);
