@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.gui.runtime.AddonRow;
+
 import static zone.moddev.mc.lib.api.automation.AutomationInventory.COLUMNS;
 import static zone.moddev.mc.lib.api.automation.AutomationInventory.SLOTS_PER_GROUP;
 
@@ -70,7 +72,8 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
     private int nextAddon, addonGroup;
     private Direction addonSide;
     private ResourceLocation addonEditorType;
-    private long addonGeneration, addonRevision;
+    private AddonRow.Editor addonEditor;
+    private AddonRow addonRow;
     private static final MenuComponentKey<Modules> MODULES = new MenuComponentKey<>(EDITOR, Modules.class);
     public static final int LOWER = 0, HIGHER = 1, CYCLE = 2, REVERSE = 6, SELECT = 10;
     private final DataSlot direction = DataSlot.standalone();
@@ -238,14 +241,17 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             var stack = entry.getItem();
             var provider = AddonCapabilities.configuration(stack);
             if (provider == null || !inventory.accepts(selected() * SLOTS_PER_GROUP + local, stack)) return false;
-            int column = local % COLUMNS;
+            var row = new AddonRow(inventory, selected());
+            nextAddon = nextAddon % 4095 + 1;
+            int handle = (nextAddon << 3) | local;
+            var editor = row.open(local, handle).orElse(null);
+            if (editor == null) return false;
+            addonRow = row;
+            addonEditor = editor;
             addonEditorType = provider.editorType(stack);
             addonSide = side();
             addonGroup = selected();
-            addonGeneration = inventory.generation(addonGroup, column);
-            addonRevision = inventory.revision(addonGroup, column);
-            nextAddon = nextAddon % 4095 + 1;
-            addonHandle.set((nextAddon << 3) | local);
+            addonHandle.set(handle);
             return true;
         }
         return false;
@@ -254,26 +260,17 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
     private boolean currentAddon() {
         if (addonHandle.get() == 0 || addonSide != side() || addonGroup != selected()) return false;
         var inventory = endpoint().inventory();
-        int column = addonHandle.get() % COLUMNS;
         var stack = editingAddon();
         var provider = AddonCapabilities.configuration(stack);
         return inventory != null && provider != null && provider.editorType(stack).equals(addonEditorType)
-            && inventory.generation(addonGroup, column) == addonGeneration
-            && inventory.revision(addonGroup, column) == addonRevision;
+            && addonRow != null && addonRow.inventory() == inventory && addonEditor.active();
     }
 
     boolean editAddon(Player player, AddonSession.Edit edit) {
         if (player.isSpectator() || !stillValid(player) || edit.handle() != addonHandle.get() || !currentAddon())
             return false;
-        if (edit.control().isEmpty()) {
-            addonHandle.set(0);
-            return true;
-        }
-        int local = addonHandle.get() % SLOTS_PER_GROUP;
-        var inventory = endpoint().inventory();
-        if (!inventory.editAddon(addonGroup, local, addonGeneration, addonRevision, edit.control(),
-            edit.entry(), edit.value(), getCarried(), player.registryAccess())) return false;
-        addonRevision = inventory.revision(addonGroup, local % COLUMNS);
+        if (!addonEditor.apply(edit, getCarried(), player.registryAccess())) return false;
+        if (edit.control().isEmpty()) addonHandle.set(0);
         return true;
     }
 
