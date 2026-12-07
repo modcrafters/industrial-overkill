@@ -8,7 +8,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.util.Unit;
-import net.modcrafters.minecraft.industrialoverkill.upgrade.AutomationGroupMigration;
+import zone.moddev.mc.lib.api.automation.AutomationGroupMigration;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories.Address;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureTypes;
@@ -57,7 +57,7 @@ public final class ArboristInventoryMigration implements MachineFeature<Unit> {
         if (collectors.getInt("Size") == 2) collectors.putInt("Size", 3);
         normalizeSlotIds(inventories, "cutting_tools", List.of("axe/0", "leaf_shears/0"));
         normalizeSlotIds(inventories, "collecting_tools", List.of("containers/0", "fruit_shears/0", "bottles/0"));
-        return AutomationGroupMigration.mergeInputs(copy, "tools", "collecting_tools", "cutting_tools");
+        return AutomationGroupMigration.merge(copy, "tools", "collecting_tools", "cutting_tools");
     }
 
     // MMDLib's layout migration recognizes positional IDs. Translate only known old member IDs.

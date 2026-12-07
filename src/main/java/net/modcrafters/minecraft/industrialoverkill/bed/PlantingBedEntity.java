@@ -10,7 +10,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock;
-import net.modcrafters.minecraft.industrialoverkill.upgrade.AutomationGroupMigration;
+import zone.moddev.mc.lib.api.automation.AutomationGroupMigration;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories.Address;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponent;
@@ -63,7 +63,7 @@ public final class PlantingBedEntity extends DefinedMachineEntity {
 
     @Override
     protected CompoundTag migrateMachineData(CompoundTag data, HolderLookup.Provider registries) {
-        return AutomationGroupMigration.mergeInputs(super.migrateMachineData(data, registries),
+        return AutomationGroupMigration.merge(super.migrateMachineData(data, registries),
             "input", "fertilizer", "seed", "soil");
     }
 
