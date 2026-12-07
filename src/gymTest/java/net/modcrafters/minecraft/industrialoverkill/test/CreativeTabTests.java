@@ -46,7 +46,7 @@ public final class CreativeTabTests {
                 item("industrial_overkill:wireless_receiver_3"))),
                 "XML discovers native and generated items in ID order, excluding internal items and legacy upgrade aliases");
             var library = contents(h, "mmdlib:main");
-            for (String upgrade : List.of("range_upgrade", "gearbox_upgrade", "capacitor_upgrade")) {
+            for (String upgrade : List.of("range_upgrade", "gearbox_upgrade", "capacitor_upgrade", "mmd_wrench")) {
                 require(library.contains(item("mmdlib:" + upgrade)), "MMDLib tab contains " + upgrade);
                 require(!machines.contains(item("mmdlib:" + upgrade)), "IO tab excludes " + upgrade);
             }
