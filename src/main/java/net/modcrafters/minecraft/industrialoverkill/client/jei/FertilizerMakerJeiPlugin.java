@@ -22,13 +22,13 @@ import net.minecraft.world.item.ItemStack;
 import net.modcrafters.minecraft.industrialoverkill.client.FarmRecipeView;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmRecipeBooks;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
-import net.modcrafters.minecraft.industrialoverkill.waste.FertilizerMakerProcessor;
+import net.modcrafters.minecraft.industrialoverkill.client.FarmRecipeCatalog;
+import net.modcrafters.minecraft.industrialoverkill.client.FarmRecipeCatalog.Entry;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 
 /** Optional JEI integration for the maker's custom processor. */
 @JeiPlugin
 public final class FertilizerMakerJeiPlugin implements IModPlugin {
-    private record Entry(ResourceLocation id, FarmRecipeView view) {}
 
     private static final RecipeType<Entry> TYPE = RecipeType.create(
         FarmRecipeBooks.FERTILIZER_MAKER.getNamespace(), FarmRecipeBooks.FERTILIZER_MAKER.getPath(), Entry.class);
@@ -41,9 +41,7 @@ public final class FertilizerMakerJeiPlugin implements IModPlugin {
 
     @Override
     public void registerCategories(IRecipeCategoryRegistration registration) {
-        entries = FertilizerMakerProcessor.recipePreviews().stream()
-            .map(recipe -> new Entry(recipe.id(), new FarmRecipeView(recipe.recipe())))
-            .filter(entry -> entry.view().available()).toList();
+        entries = FarmRecipeCatalog.makerEntries();
         registration.addRecipeCategories(new Category(registration.getJeiHelpers().getGuiHelper(), entries));
     }
 

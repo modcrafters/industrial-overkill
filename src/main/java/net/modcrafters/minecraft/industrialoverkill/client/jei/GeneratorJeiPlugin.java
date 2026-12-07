@@ -7,7 +7,6 @@ import mezz.jei.api.recipe.RecipeType;
 import mezz.jei.api.registration.IRecipeCatalystRegistration;
 import mezz.jei.api.registration.IRecipeCategoryRegistration;
 import mezz.jei.api.registration.IRecipeRegistration;
-import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.modcrafters.minecraft.industrialoverkill.client.GeneratorRecipeCatalog;
@@ -26,7 +25,7 @@ public final class GeneratorJeiPlugin implements IModPlugin {
     }
 
     @Override public void registerCategories(IRecipeCategoryRegistration registration) {
-        entries = GeneratorRecipeCatalog.recipes(Minecraft.getInstance().level);
+        entries = GeneratorRecipeCatalog.entries();
         var generator = new ItemStack(OmnivorousGenerator.BLOCK.get());
         var icon = registration.getJeiHelpers().getGuiHelper().createDrawableItemStack(generator);
         int width = entries.stream().mapToInt(entry -> entry.view().width()).max().orElse(1);
