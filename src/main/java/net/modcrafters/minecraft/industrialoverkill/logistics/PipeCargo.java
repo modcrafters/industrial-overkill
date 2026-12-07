@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.api.automation.TransferReservations;
+
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
@@ -78,9 +80,9 @@ final class PipeCargo<H, S> {
     int space(ServerLevel level, PipePort destination, Pending pending) {
         if (!accepted(level, destination) || pending != null && pending.sample != null && !matches(pending.sample)) return 0;
         int reserved = pending == null ? 0 : pending.count;
-        int request = reserved + Math.min(Integer.MAX_VALUE - reserved, amount());
-        int free = transport.insert(resource.type().handlerType().cast(destination.handler()), value, request, true);
-        return Math.max(0, Math.min(free, request) - reserved);
+        return (int) TransferReservations.available(reserved, amount(), request ->
+            transport.insert(resource.type().handlerType().cast(destination.handler()), value,
+                (int) Math.min(Integer.MAX_VALUE, request), true));
     }
 
     void deliver(ServerLevel level, PipePort destination) {
