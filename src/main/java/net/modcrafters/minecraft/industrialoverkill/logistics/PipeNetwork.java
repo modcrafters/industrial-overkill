@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.api.automation.ResourceNetwork;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -327,23 +329,17 @@ final class PipeNetwork extends SavedData {
     }
 
     private static final class Paths {
-        final Map<BlockPos, BlockPos> previous = new HashMap<>();
+        final Map<BlockPos, BlockPos> previous;
         final List<PipePort> neighbors = new ArrayList<>();
 
         Paths(Routes routes, BlockPos start) {
-            var queue = new ArrayDeque<BlockPos>();
-            previous.put(start, null);
-            queue.add(start);
-            while (!queue.isEmpty()) {
-                var pos = queue.remove();
+            var graph = new ResourceNetwork<BlockPos>(routes.level::hasChunkAt,
+                pos -> routes.edges.computeIfAbsent(pos, routes::adjacent));
+            previous = graph.routes(start);
+            for (var pos : previous.keySet()) {
                 if (routes.ports != null) neighbors.addAll(routes.ports.getOrDefault(pos, List.of()));
                 else if (routes.level.getBlockEntity(pos) instanceof CollarEntity collar)
                     PipePort.collect(routes.level, collar, neighbors, false);
-                for (var next : routes.edges.computeIfAbsent(pos, routes::adjacent)) {
-                    if (previous.containsKey(next)) continue;
-                    previous.put(next, pos);
-                    queue.add(next);
-                }
             }
             // Stable sort retains shortest paths at equal priority.
             neighbors.sort(Comparator.comparingInt(PipePort::priority).reversed());
@@ -354,6 +350,7 @@ final class PipeNetwork extends SavedData {
             for (var pos = end; pos != null; pos = previous.get(pos)) {
                 if (reverse) path.addLast(pos);
                 else path.addFirst(pos);
+                if (pos.equals(previous.get(pos))) break;
             }
             return path;
         }
