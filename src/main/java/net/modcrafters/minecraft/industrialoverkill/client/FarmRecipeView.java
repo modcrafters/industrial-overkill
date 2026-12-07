@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.RecipeFluidRenderer;
+
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -126,7 +128,7 @@ public final class FarmRecipeView implements RecipePresentation {
         for (var cell : fluidCells) {
             if (cell.stacks().isEmpty()) continue;
             var fluid = current(cell.stacks());
-            RecipeFluidRenderer.draw(graphics, cell.x(), cell.y(), 16, 16, fluid.getFluid(), 1);
+            RecipeFluidRenderer.draw(graphics, cell.x(), cell.y(), 16, 16, fluid, 1);
             String amount = Integer.toString(fluid.getAmount());
             graphics.drawString(font, amount, cell.x() + 16 - font.width(amount), cell.y() + 8, 0xffffffff, true);
         }

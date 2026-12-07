@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.RecipeFluidRenderer;
+
 import zone.moddev.mc.lib.gui.client.FaceConfigRenderer;
 
 import java.util.List;
