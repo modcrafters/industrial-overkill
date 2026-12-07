@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.gui.runtime.MachineJadePlugin;
+
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -46,6 +48,7 @@ public final class PipeJadePlugin implements IWailaPlugin {
             for (var side : Direction.values()) {
                 if (collar.priority(side) != 0) node.putInt(side.getSerializedName(), collar.priority(side));
             }
+            MachineJadePlugin.writeStats(collar, level, node);
             data.put(ID.toString(), node);
         }
 
@@ -71,6 +74,7 @@ public final class PipeJadePlugin implements IWailaPlugin {
             if (accessor.showDetails() && (items > 0 || fluid > 0 || other > 0)) tooltip.add(Component.translatable("io.pipe.recover"));
             if (accessor.showDetails() && connection == LogisticsPipeBlock.Connection.BLOCKED)
                 tooltip.add(Component.translatable("io.collar.blocked"));
+            MachineJadePlugin.appendStats(tooltip, accessor, node);
         }
     }
 }
