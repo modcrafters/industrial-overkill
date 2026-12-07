@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.ranch;
 
+import zone.moddev.mc.lib.machine.feature.ToolSlot;
+
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -339,12 +341,13 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
         if (!output.fits(List.of(new ItemStack(wool, 3)))) return false;
         var drops = new ItemStack(wool, 1 + level.random.nextInt(3));
         var tools = resources.items("tools");
-        var wornShears = shears.copy();
-        wornShears.hurtAndBreak(1, level, null, item -> {});
+        var socket = new ToolSlot("tools", RanchTool.SHEARS.slot, () -> true, stack -> stack.is(shears.getItem()));
         try (var transaction = resources.begin()) {
             if (output.insert(drops, transaction) != drops.getCount()
-                || tools.extract(RanchTool.SHEARS.slot, 1, transaction) != 1
-                || (!wornShears.isEmpty() && tools.insert(RanchTool.SHEARS.slot, wornShears, transaction) != 1)
+                || !socket.stage(tools, worn -> {
+                    worn.hurtAndBreak(1, level, null, item -> {});
+                    return worn;
+                }, transaction)
                 || resources.energy("energy").consume(ENERGY_PER_ACTION, transaction) != ENERGY_PER_ACTION) return false;
             transaction.commit();
         }

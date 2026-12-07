@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.arborist;
 
+import zone.moddev.mc.lib.machine.feature.ToolSlot;
+
 import java.util.List;
 import java.util.UUID;
 import javax.annotation.Nullable;
@@ -200,10 +202,11 @@ final class ArboristHarvest {
     }
 
     private static boolean wear(ServerLevel level, ItemGroup tools, int slot, ItemStack tool, MachineTx tx) {
-        if (tool.isEmpty() || tools.extract(slot, 1, tx) != 1) return false;
-        var worn = tool.copy();
-        worn.hurtAndBreak(1, level, null, item -> {});
-        return worn.isEmpty() || tools.insert(slot, worn, tx) == 1;
+        var socket = new ToolSlot("tools", slot, () -> true, stack -> stack.is(tool.getItem()));
+        return socket.stage(tools, worn -> {
+            worn.hurtAndBreak(1, level, null, item -> {});
+            return worn;
+        }, tx);
     }
 
     private static boolean pay(MachineInventory inventory, MachineTx tx) {
