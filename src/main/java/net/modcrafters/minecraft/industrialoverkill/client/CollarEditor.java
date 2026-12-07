@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.FaceConfigRenderer;
+
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
@@ -34,7 +36,7 @@ public final class CollarEditor implements WidgetInstance {
     private final WidgetAccess access;
     private ColourButtonBar<Integer> resources;
     private Component hover;
-    private final FaceTile faces = new FaceTile();
+    private final FaceConfigRenderer faces = new FaceConfigRenderer();
     private List<Component> faceTip = List.of();
     private final net.minecraft.world.item.ItemStack blocker = CollarMenu.blockerIcon();
     private Direction renderedSide;
@@ -132,7 +134,12 @@ public final class CollarEditor implements WidgetInstance {
                 g.fill(r.x(), r.y(), r.right(), r.bottom(), 0xff8b8b8b);
                 g.renderOutline(r.x(), r.y(), r.width(), r.height(), linked ? 0xff52d9ef : 0xff555555);
                 faces.drawNeighbour(g, r, neighbor, !linked);
-            } else faces.draw(g, r, neighbor, menu.mode(side), menu.available(side));
+            } else if (!menu.available(side)) {
+                FaceConfigRenderer.unavailable(g, r);
+            } else {
+                var mode = menu.mode(side);
+                faces.draw(g, r, neighbor, mode.canInsert(), mode.canExtract());
+            }
             if (r.contains(context.mouseX(), context.mouseY())) {
                 var direction = Component.translatable("wireless.face." + side.getSerializedName());
                 var block = neighbor == null ? Component.translatable("screen.mmdlib.automation.unloaded")
