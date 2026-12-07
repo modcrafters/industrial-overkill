@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.api.automation.EnergyDistribution;
+
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -126,7 +128,6 @@ final class PipeEnergy {
     static final class Port {
         final IEnergyStorage storage;
         final int priority, supply, demand;
-        int share;
 
         Port(IEnergyStorage storage, int priority, int supply, int demand) {
             this.storage = storage;
@@ -168,7 +169,6 @@ final class PipeEnergy {
         }
     }
 
-    private static final Comparator<Port> PRIORITY = Comparator.comparingInt((Port p) -> p.priority).reversed();
 
     static int transfer(List<Port> sources, List<Port> sinks, int rate, int balance, long tick) {
         int demand = 0;
@@ -178,39 +178,11 @@ final class PipeEnergy {
         return available - distribute(sinks, Math.min(rate, available), false, tick);
     }
 
-    /** Water-fill each priority band. Redistribute capped shares before executing once per handler. */
     private static int distribute(List<Port> ports, int budget, boolean extract, long tick) {
-        ports.sort(PRIORITY);
-        int moved = 0;
-        for (int start = 0; start < ports.size() && moved < budget;) {
-            int end = start + 1;
-            while (end < ports.size() && ports.get(end).priority == ports.get(start).priority) end++;
-            int size = end - start;
-            int offset = Math.floorMod(tick, size);
-            int left = budget - moved;
-            int active = size;
-            for (int i = start; i < end; i++) ports.get(i).share = 0;
-            while (left > 0 && active > 0) {
-                // Resolve caps before assigning indivisible FE, or the same peer can win two remainders.
-                int portion = Math.max(1, left / active);
-                active = 0;
-                for (int i = 0; i < size && left > 0; i++) {
-                    var port = ports.get(start + (i + offset) % size);
-                    int limit = extract ? port.supply : port.demand;
-                    if (port.share >= limit) continue;
-                    int grant = Math.min(limit - port.share, portion);
-                    port.share += grant;
-                    left -= grant;
-                    if (port.share < limit) active++;
-                }
-            }
-            for (int i = start; i < end; i++) {
-                var port = ports.get(i);
-                if (port.share > 0) moved += extract ? port.storage.extractEnergy(port.share, false)
-                    : port.storage.receiveEnergy(port.share, false);
-            }
-            start = end;
-        }
-        return moved;
+        var endpoints = ports.stream().map(port -> new EnergyDistribution.Endpoint(port.priority,
+            extract ? port.supply : port.demand, amount -> extract
+                ? port.storage.extractEnergy(amount, false)
+                : port.storage.receiveEnergy(amount, false))).toList();
+        return EnergyDistribution.distribute(endpoints, budget, tick);
     }
 }
