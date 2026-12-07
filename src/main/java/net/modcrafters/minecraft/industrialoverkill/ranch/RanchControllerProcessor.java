@@ -37,7 +37,7 @@ import zone.moddev.mc.lib.machine.ingredient.FluidAmount;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineInventory;
 
-import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
+import zone.moddev.mc.lib.machine.neoforge.FluidContainers;
 
 import static net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons.Socket.BREEDING;
 import static net.modcrafters.minecraft.industrialoverkill.ranch.RanchAddons.Socket.FEEDING;
@@ -77,7 +77,7 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
     public boolean acceptsItem(ProcessorMachine host, String member, ItemStack stack) {
         if (member.startsWith("food/")) return installed(host, BREEDING) || installed(host, FEEDING);
         return switch (member) {
-            case "containers/0" -> HarvestContainers.containerHandler(stack) != null;
+            case "containers/0" -> FluidContainers.containerHandler(stack) != null;
             case "couriers/0" -> installed(host, PACKAGING) && CritterCourierProcessor.isEmptyCourier(stack);
             case "shears/0" -> installed(host, SHEARING);
             default -> false;
@@ -321,8 +321,9 @@ public final class RanchControllerProcessor extends StoredProcessor implements W
     private static void milk(MachineInventory resources, Cow cow, long now) {
         if (!readyToMilk(cow, now)) return;
         try (var transaction = resources.begin()) {
-            if (!HarvestContainers.store(resources, transaction, resources.items("tools"), RanchTool.BUCKET.slot,
-                "milk", new FluidAmount(NeoForgeMod.MILK, DataComponentPatch.EMPTY, FluidType.BUCKET_VOLUME))
+            if (!FluidContainers.stage(resources, transaction, resources.items("tools"), RanchTool.BUCKET.slot,
+                "output", "milk", new FluidAmount(NeoForgeMod.MILK, DataComponentPatch.EMPTY, FluidType.BUCKET_VOLUME),
+                stack -> stack.is(net.minecraft.world.item.Items.BUCKET))
                 || resources.energy("energy").consume(ENERGY_PER_ACTION, transaction) != ENERGY_PER_ACTION) return;
             transaction.commit();
         }

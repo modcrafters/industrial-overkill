@@ -26,7 +26,7 @@ import net.minecraft.world.phys.Vec3;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainProcessor;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristHarvest.HiveProduct;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
-import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
+import zone.moddev.mc.lib.machine.neoforge.FluidContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorAction;
 import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
 import zone.moddev.mc.lib.machine.feature.ProcessorState;
@@ -159,7 +159,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     public boolean acceptsItem(ProcessorMachine host, String member, ItemStack stack) {
         return switch (member) {
             case "axe/0" -> variables.get(cutting) != 0;
-            case "containers/0" -> HarvestContainers.containerHandler(stack) != null;
+            case "containers/0" -> FluidContainers.containerHandler(stack) != null;
             case "fruit_shears/0" -> true;
             case "bottles/0" -> stack.is(Items.GLASS_BOTTLE);
             case "saplings/0", "saplings/1", "saplings/2" -> TreeProducts.isSapling(stack);

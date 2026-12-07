@@ -24,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.CommonHooks;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
-import net.modcrafters.minecraft.industrialoverkill.waste.HarvestContainers;
+import zone.moddev.mc.lib.machine.neoforge.FluidContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineInventory;
@@ -87,7 +87,8 @@ final class ArboristHarvest {
         if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
         var inventory = host.resources();
         try (var tx = inventory.begin()) {
-            if (!HarvestContainers.store(inventory, tx, inventory.items("tools"), 2, "sap", rule.fluid())
+            if (!FluidContainers.stage(inventory, tx, inventory.items("tools"), 2, "output", "sap", rule.fluid(),
+                stack -> stack.is(Items.BUCKET))
                 || !pay(inventory, tx)) return false;
             tx.commit();
         }
