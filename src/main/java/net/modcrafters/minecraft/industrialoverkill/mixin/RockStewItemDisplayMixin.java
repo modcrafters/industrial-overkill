@@ -3,7 +3,7 @@ package net.modcrafters.minecraft.industrialoverkill.mixin;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.MultiBufferSource;
-import net.modcrafters.minecraft.industrialoverkill.client.EmissiveItemDisplay;
+import zone.moddev.mc.lib.client.EmissiveItemDisplay;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
