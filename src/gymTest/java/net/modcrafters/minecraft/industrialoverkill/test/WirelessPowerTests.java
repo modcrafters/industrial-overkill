@@ -46,6 +46,9 @@ import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import net.modcrafters.minecraft.industrialoverkill.wireless.*;
 import net.modcrafters.minecraft.industrialoverkill.wireless.ReceiverEntity.PortAction;
+import zone.moddev.mc.lib.api.automation.AddonCapabilities;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 import zone.moddev.mc.lib.api.redstone.RedstoneControl;
 import zone.moddev.mc.lib.gui.WidgetAction;
@@ -193,6 +196,23 @@ public final class WirelessPowerTests {
             require(transmitter.linkedReceivers().equals(Set.of(rxPos.south())), "Retuning clears just the departed link");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void antennasDeclareEnergyTransfers(GameTestHelper h) {
+        for (var block : WirelessPower.antennaBlocks()) {
+            var stack = new ItemStack(block);
+            var spec = stack.getCapability(AddonCapabilities.TRANSFER);
+            boolean emitter = block == WirelessPower.EMITTER.get() || block == WirelessPower.EMITTER_2.get()
+                || block == WirelessPower.EMITTER_3.get();
+            var direction = emitter ? IoMode.OUTPUT : IoMode.INPUT;
+            require(spec != null && spec.resource() == ResourceType.ENERGY && spec.direction() == direction
+                && spec.interval() == 1 && spec.batch() == ((AntennaBlock) block).tier.rate && !spec.filters(),
+                "Each antenna exposes its FE direction and tier throughput");
+            require(stack.getCapability(AddonCapabilities.ADDON) == null,
+                "A radio upgrade does not also run as an adjacent relay");
+        }
+        h.succeed();
     }
 
     @GameTest(template = "gym_empty")

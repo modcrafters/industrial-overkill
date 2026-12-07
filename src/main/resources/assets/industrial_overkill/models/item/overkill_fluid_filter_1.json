@@ -1,0 +1,6 @@
+{
+  "parent": "mmdlib:item/basic_fluid_filter",
+  "textures": {
+    "frame": "minecraft:block/gold_block"
+  }
+}

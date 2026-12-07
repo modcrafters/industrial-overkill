@@ -5,6 +5,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.core.BlockPos;
@@ -108,7 +109,16 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
         BASIC_ENERGY = items.registerItem("basic_energy_pipe", properties -> new EnergyPipeItem(pipe.get(), properties));
         items.registerSimpleItem("copper_nugget");
         BLOCKER = items.registerItem("pipe_blocker", PipeBlockerItem::new);
-        TransferModules.register(items, bus);
+        // Keep pre-migration stacks and their configured channels readable.
+        for (String resource : List.of("item", "fluid")) {
+            for (String role : List.of("filter", "puller", "pusher")) {
+                String path = "basic_" + resource + "_" + role;
+                items.addAlias(ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, path),
+                    ResourceLocation.fromNamespaceAndPath("mmdlib", path));
+            }
+        }
+        PipeModule.register(items, bus);
+        bus.addListener(PipeEndpoint::register);
         bus.addListener(PipeMotion::register);
         bus.addListener(StuckTanks::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeNetwork::tick);
@@ -206,7 +216,7 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (!(level instanceof ServerLevel server) || type != COLLAR.get() || !hasEndpoint(state)) return null;
         return (world, pos, block, entity) -> {
-            if (world.getGameTime() % TransferModules.INTERVAL == 0)
+            if (world.getGameTime() % PipeModule.INTERVAL == 0)
                 PipeNetwork.in(server).offer(pos);
         };
     }
@@ -309,10 +319,10 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
             var inventory = host.screenAutomation();
             if (inventory != null && !inventory.groups().isEmpty()) return Connection.MACHINE;
         }
-        boolean endpoint = world.getCapability(Capabilities.ItemHandler.BLOCK, pos, face) != null
-            || world.getCapability(Capabilities.FluidHandler.BLOCK, pos, face) != null
-            || world.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null;
-        return endpoint ? Connection.MACHINE : Connection.CLOSED;
+        for (var resource : PipeResource.values())
+            if (resource.handler(world, pos, face) != null) return Connection.MACHINE;
+        return world.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null
+            ? Connection.MACHINE : Connection.CLOSED;
     }
 
     @Override

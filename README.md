@@ -25,6 +25,113 @@ On Windows, use `gradlew.bat` in place of `./gradlew`. `build` includes the serv
 GameTests; output jars are written to `build/libs/`. Use `./gradlew runClient` for
 a development client. The optional local MMDLib workflow is described below.
 
+## Basic filters
+
+MMDLib supplies the six basic item and fluid filters, pushers and pullers.
+They appear in the MMDLib creative tab and work directly with adjacent
+inventories without pipes. Older Industrial Overkill item IDs resolve to
+the MMDLib items. Previously coloured stacks retain their legacy settings.
+
+Place a Basic Item Filter or Basic Fluid Filter in the **top add-on row** to
+restrict all automated insertion and extraction for the selected inventory or
+tank group. A filter **below a puller or pusher** applies only to that module.
+All applicable filters must allow the transfer. Click the **…** button below
+an installed filter in the machine drawer or pipe collar. The editor floats
+above the main UI, leaving your inventory available. **Back** or **Esc** closes
+just the editor. You can also right-click a filter in hand or in a collar.
+The filter keeps its settings when removed.
+
+Click a ghost slot with an item (three slots) or a filled fluid container (one
+slot). The sample stays on your cursor. Right-click a slot to clear it. Filters
+match the item or fluid type and ignore quantity and components.
+
+**Whitelist** passes only listed types and starts empty, blocking everything.
+Click the mode button to switch to **Blacklist**, which passes everything except
+listed types. An empty blacklist passes everything.
+
+## Pipe channels
+
+Pipes accept standard NeoForge item and fluid insertion, including external
+auto-ejection. **Black** is the default for external machines and basic
+MMDLib modules and filters. The pipe checks destination space before accepting
+cargo. A simulation leaves the source, destination and network unchanged.
+
+* Craft **Apply Colour** from a copper ingot, redstone dust and any dye.
+  Put it in the top row to colour outgoing cargo for that connector group.
+  Attach it below an item or fluid module to select just that module's channel.
+* Combine Apply Colour with a Basic Item Filter or Basic Fluid Filter to craft
+  the corresponding Tier 1 Overkill filter. The item version has three sample
+  slots. The fluid version has one and accepts a filled container as a sample.
+  Both have a whitelist/blacklist toggle and a 16-colour picker.
+  A top-row filter controls the group in both directions. An attachment
+  takes precedence over the group colour. Choose the colour in hand or using
+  the coloured button under the add-on.
+* For example, put a green Tier 1 cobblestone whitelist under one pusher
+  and leave a second pusher plain. A puller with green Apply Colour receives
+  cobblestone first. Black can take it when the green route is full.
+
+Machines schedule their own modules across direct neighbours and pipes.
+A pipe collar runs its own modules for passive inventories such as chests.
+Pull requests reserve a shipment and the machine extracts it from a saved
+receiving buffer after arrival. A pipe break returns cargo still in transit
+or awaiting collection. Containment fields show the shipment's channel.
+
+### Filter editor XML
+
+The Tier 1 [item](src/main/resources/mmdlib/addon_editor/overkill_item_filter_1.xml)
+and [fluid](src/main/resources/mmdlib/addon_editor/overkill_fluid_filter_1.xml)
+layouts each include the corresponding MMDLib filter and the [Apply Colour palette](src/main/resources/mmdlib/addon_editor/apply_colour.xml).
+The machine drawer, collar and held item all use the same definition. Reorder the
+includes to change their placement in all three. Keep the field IDs stable
+so existing settings continue to work.
+
+### Adding a pipe resource from another mod
+
+Register the same MMDLib resource type and Industrial Overkill pipe transport on
+both logical sides during setup, before any worlds load. Reuse your existing
+`ResourceType` if you already have one. Keep its namespaced ID and the unique
+collar group ID stable across releases.
+
+```java
+static final ResourceType<GasTank> GAS = ResourceType.register("example:gas", GasTank.class);
+static final BlockCapability<GasTank, Direction> GAS_PORT =
+    BlockCapability.createSided(GAS.id(), GasTank.class);
+static final PipeResource<GasTank, GasStack> PIPE_GAS = PipeResource.register(
+    GAS, "example_gas", Component.translatable("example.gas"), 0x66ee99,
+    GAS_PORT, new GasTransport());
+```
+
+* Expose the sided block capability through NeoForge. For an MMDLib machine
+  with shared automation groups, bind the group's sided port to your handler.
+* Implement `PipeTransport<GasTank, GasStack>`. Simulate offers and extract only
+  what the capacity callback allows. Insertion simulation includes outstanding
+  reservations, so use the requested amount even when it exceeds the sample.
+  Provide a stable filter priority key, component-aware matching, a save codec
+  and a stream codec for the visual sample. Package the entire remainder in
+  **one** recovery item for collar pickup or a pipe break.
+* Register `AddonCapabilities.ADDON` and `AddonCapabilities.TRANSFER` on a
+  pusher or puller. `PipeModule.CHANNEL` is optional on routing attachments.
+  Collar-owned modules use a 20-tick interval with zero energy cost. Passive
+  connections use black. For optional filtering, enable filters in the transfer
+  spec and provide a matching MMDLib filter for your payload type.
+  Direct machine-to-neighbour transfers use MMDLib's separate
+  `AutomationTransfers` registration. Energy uses the existing per-tick grid.
+* In a client-only setup listener, enqueue renderer registration. The context
+  is already translated to the moving cargo. Use its cube, item or fluid
+  helpers, or draw with its pose and buffers. The pipe draws the channel
+  field even when a renderer is omitted.
+
+```java
+event.enqueueWork(() -> PipeCargoRenderer.register(PIPE_GAS, (gas, context) ->
+    context.cube(context.sprite(gas.sprite()), gas.argb())));
+```
+
+The [test gas provider](src/gymTest/java/net/modcrafters/minecraft/industrialoverkill/test/TestGas.java)
+and [client renderer](src/gymTest/java/net/modcrafters/minecraft/industrialoverkill/client/TestGasRenderer.java)
+show the registration calls. Clients and servers need matching resource IDs
+and wire codecs. Saved shipments with a missing provider remain dormant and
+are retried on the next world load.
+
 ## Wireless power
 
 | Tier | Emitter range on each axis | Transfer limit | Placed antenna buffer |

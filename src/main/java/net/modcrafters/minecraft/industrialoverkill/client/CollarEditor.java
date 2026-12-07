@@ -16,6 +16,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.gui.client.ColourButtonBar;
 import zone.moddev.mc.lib.gui.client.ElementDrawing;
+import zone.moddev.mc.lib.gui.client.AddonDialog;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.client.WidgetAccess;
 import zone.moddev.mc.lib.gui.client.WidgetInstance;
@@ -194,6 +195,13 @@ public final class CollarEditor implements WidgetInstance {
             ElementDrawing.sprite(g, "slot", frame);
             if (i >= AutomationInventory.COLUMNS)
                 g.fill(frame.x() + 6, frame.y() - 4, frame.x() + 7, frame.y(), 0xff425878);
+            var button = menu.addonButton(i);
+            if (button != null) {
+                var config = AddonDialog.buttonBelow(frame);
+                AddonDialog.drawButton(g, config, context.mouseX(), context.mouseY(), button.colour());
+                if (config.contains(context.mouseX(), context.mouseY()))
+                    hover = button.tooltip();
+            }
             if (!slot.hasItem() && frame.contains(context.mouseX(), context.mouseY()))
                 hover = Component.translatable(i < AutomationInventory.COLUMNS ? "io.collar.addons" : "io.collar.filters");
         }
@@ -239,6 +247,16 @@ public final class CollarEditor implements WidgetInstance {
             return Click.CONSUME;
         }
         if (button != 0 || renderedSide != menu.side()) return Click.PASS;
+        if (menu.connected(menu.side()) && menu.addons()) {
+            for (int local = 0; local < AutomationInventory.SLOTS_PER_GROUP; local++) {
+                var slot = menu.module(local);
+                if (menu.addonButton(local) != null
+                    && AddonDialog.buttonBelow(CollarMenu.frame(local)).contains(x, y)) {
+                    access.submit(CollarMenu.OPEN_ADDON, slot.index);
+                    return Click.CONSUME;
+                }
+            }
+        }
         if (resources != null && resources.click(mouseX, mouseY)) return Click.CONSUME;
         if (LOWER.contains(x, y) && menu.priority() > -99) send(CollarMenu.LOWER);
         else if (HIGHER.contains(x, y) && menu.priority() < 99) send(CollarMenu.HIGHER);

@@ -1,6 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
-enum PipeCargoLod {
+public enum PipeCargoLod {
     MODEL, SPRITE, FLAT_FIELD, COLOR, HIDDEN;
 
     // A one-block dead band centered on each transition. Never draw beyond 64.

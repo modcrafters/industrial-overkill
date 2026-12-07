@@ -1,123 +1,125 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.NbtOps;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.fluids.FluidStack;
-import net.neoforged.neoforge.fluids.capability.IFluidHandler;
-import net.neoforged.neoforge.items.IItemHandler;
-import zone.moddev.mc.lib.api.automation.ResourceType;
-import zone.moddev.mc.lib.api.capabilities.Transfer;
-import zone.moddev.mc.lib.machine.neoforge.MachineRecoveryItem;
 
-import static net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.*;
+/** A shipment owns exactly one detached payload until delivery or recovery. */
+final class PipeCargo<H, S> {
+    private final PipeResource<H, S> resource;
+    private final PipeTransport<H, S> transport;
+    private S value;
 
-/** Exactly one stack is owned by the shipment from extraction until acceptance. */
-record PipeCargo(ItemStack item, FluidStack fluid) {
-    boolean items() { return !item.isEmpty(); }
-    boolean empty() { return item.isEmpty() && fluid.isEmpty(); }
+    PipeCargo(PipeResource<H, S> resource, S value) {
+        this.resource = resource;
+        this.transport = resource.transport();
+        this.value = value;
+    }
 
-    /** One compatible resource at a time, so different stacks cannot both claim the same empty slot. */
+    PipeResource<H, S> resource() { return resource; }
+    S value() { return value; }
+    Object key() { return transport.key(value); }
+    int amount() { return value == null ? 0 : transport.amount(value); }
+    boolean empty() { return amount() <= 0; }
+    void remaining(int amount) { value = amount <= 0 ? null : transport.withAmount(value, amount); }
+    FluidStack fluid() { return resource == PipeResource.FLUIDS && value != null ? (FluidStack) value : FluidStack.EMPTY; }
+
+    PipeMotion.Sample<S> visual() { return new PipeMotion.Sample<>(resource, transport.visual(value)); }
+
+    // A registration has a unique payload type, including when two handlers use the same Java class.
+    @SuppressWarnings("unchecked")
+    boolean matches(PipeCargo<?, ?> other) {
+        return resource == other.resource && transport.matches(value, (S) other.value);
+    }
+
+    PipeCargo<H, S> copy() { return new PipeCargo<>(resource, transport.withAmount(value, amount())); }
+
     static final class Pending {
-        private PipeCargo sample;
+        private PipeCargo<?, ?> sample;
         private int count;
 
-        void add(PipeCargo cargo) {
+        void add(PipeCargo<?, ?> cargo) {
             if (sample == null) sample = cargo;
-            count += cargo.items() ? cargo.item.getCount() : cargo.fluid.getAmount();
+            count += Math.min(Integer.MAX_VALUE - count, cargo.amount());
         }
     }
 
-    static PipeCargo extract(ServerLevel level, PipePort from, PipePort to, Pending pending) {
-        if (from.items()) {
-            var source = (IItemHandler) from.handler();
-            for (int slot = 0; slot < source.getSlots(); slot++) {
-                var offered = source.extractItem(slot, TransferModules.ITEM_BATCH, true);
-                if (offered.isEmpty() || !from.acceptsOutput(level, offered)) continue;
-                int count = new PipeCargo(offered, FluidStack.EMPTY).space(level, to, pending);
-                if (count <= 0) continue;
-                var taken = source.extractItem(slot, count, false);
-                if (!taken.isEmpty()) return new PipeCargo(taken, FluidStack.EMPTY);
-            }
-        } else {
-            var source = (IFluidHandler) from.handler();
-            for (int tank = 0; tank < source.getTanks(); tank++) {
-                var sample = source.getFluidInTank(tank);
-                if (sample.isEmpty()) continue;
-                var offered = source.drain(sample.copyWithAmount(Math.min(sample.getAmount(),
-                    TransferModules.FLUID_BATCH)), SIMULATE);
-                if (offered.isEmpty() || !from.acceptsOutput(level, offered)) continue;
-                int amount = new PipeCargo(ItemStack.EMPTY, offered).space(level, to, pending);
-                if (amount <= 0) continue;
-                var taken = source.drain(offered.copyWithAmount(Math.min(amount, offered.getAmount())), EXECUTE);
-                if (!taken.isEmpty()) return new PipeCargo(ItemStack.EMPTY, taken);
-            }
-        }
-        return null;
+    static PipeCargo<?, ?> extract(ServerLevel level, PipePort from, PipePort to, Pending pending,
+                                   Set<Object> preferred, int limit) {
+        var resource = from.resource();
+        if (resource == null || resource != to.resource() || limit <= 0) return null;
+        return extract(resource, level, from, to, pending, preferred, limit);
     }
 
-    private boolean accepted(ServerLevel level, PipePort destination) {
-        return destination != null && destination.items() == items() && destination.mode().canInsert()
-            && destination.acceptsInput(level, items() ? item : fluid);
+    private static <H, S> PipeCargo<H, S> extract(PipeResource<H, S> resource, ServerLevel level,
+            PipePort from, PipePort to, Pending pending, Set<Object> preferred, int limit) {
+        var transport = resource.transport();
+        var taken = transport.extract(resource.type().handlerType().cast(from.handler()), limit, offered -> {
+            if (transport.amount(offered) <= 0 || preferred.contains(transport.key(offered))
+                || !from.acceptsOutput(level, offered)) return 0;
+            return Math.min(limit, new PipeCargo<>(resource, offered).space(level, to, pending));
+        });
+        return taken == null || transport.amount(taken) <= 0 ? null : new PipeCargo<>(resource, taken);
+    }
+
+    boolean accepted(ServerLevel level, PipePort destination) {
+        return destination != null && destination.resource() == resource && destination.mode().canInsert()
+            && destination.acceptsInput(level, value);
     }
 
     int space(ServerLevel level, PipePort destination, Pending pending) {
-        if (!accepted(level, destination)) return 0;
+        if (!accepted(level, destination) || pending != null && pending.sample != null && !matches(pending.sample)) return 0;
         int reserved = pending == null ? 0 : pending.count;
-        if (items()) {
-            if (pending != null && !ItemStack.isSameItemSameComponents(item, pending.sample.item)) return 0;
-            // Simulate each slot only once and never offer an oversized stack to a third-party handler.
-            var target = (IItemHandler) destination.handler();
-            int free = 0;
-            for (int slot = 0; slot < target.getSlots() && free < reserved + item.getCount(); slot++) {
-                int offer = Math.min(item.getMaxStackSize(), reserved + item.getCount() - free);
-                free += offer - target.insertItem(slot, item.copyWithCount(offer), true).getCount();
-            }
-            return Math.max(0, free - reserved);
-        }
-        if (pending != null && !FluidStack.isSameFluidSameComponents(fluid, pending.sample.fluid)) return 0;
-        int free = ((IFluidHandler) destination.handler()).fill(fluid.copyWithAmount(reserved + fluid.getAmount()), SIMULATE);
-        return Math.max(0, free - reserved);
+        int request = reserved + Math.min(Integer.MAX_VALUE - reserved, amount());
+        int free = transport.insert(resource.type().handlerType().cast(destination.handler()), value, request, true);
+        return Math.max(0, Math.min(free, request) - reserved);
     }
 
     void deliver(ServerLevel level, PipePort destination) {
         if (!accepted(level, destination)) return;
-        if (items()) {
-            var rest = Transfer.insert((IItemHandler) destination.handler(), item.copy(), false);
-            item.shrink(item.getCount() - rest.getCount());
-        } else {
-            fluid.shrink(((IFluidHandler) destination.handler()).fill(fluid.copy(), EXECUTE));
-        }
+        int amount = amount();
+        int accepted = transport.insert(resource.type().handlerType().cast(destination.handler()), value, amount, false);
+        if (accepted > 0) remaining(amount - accepted);
     }
 
     CompoundTag save(HolderLookup.Provider registries) {
         var tag = new CompoundTag();
-        if (items()) tag.put("item", item.save(registries));
-        else tag.put("fluid", fluid.save(registries));
+        tag.putString("resource", resource.type().id().toString());
+        tag.put("payload", transport.codec().encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), value).getOrThrow());
         return tag;
     }
 
-    static PipeCargo load(CompoundTag tag, HolderLookup.Provider registries) {
-        return new PipeCargo(ItemStack.parseOptional(registries, tag.getCompound("item")),
-            FluidStack.parseOptional(registries, tag.getCompound("fluid")));
+    static PipeCargo<?, ?> load(CompoundTag tag, HolderLookup.Provider registries) {
+        if (!tag.contains("resource")) {
+            if (tag.contains("item")) return new PipeCargo<>(PipeResource.ITEMS, ItemStack.parseOptional(registries, tag.getCompound("item")));
+            if (tag.contains("fluid")) return new PipeCargo<>(PipeResource.FLUIDS, FluidStack.parseOptional(registries, tag.getCompound("fluid")));
+            return null;
+        }
+        var resource = PipeResource.find(ResourceLocation.tryParse(tag.getString("resource")));
+        return resource == null || !tag.contains("payload") ? null : decode(resource, tag.get("payload"), registries);
+    }
+
+    private static <H, S> PipeCargo<H, S> decode(PipeResource<H, S> resource, Tag payload, HolderLookup.Provider registries) {
+        return resource.transport().codec().parse(registries.createSerializationContext(NbtOps.INSTANCE), payload)
+            .result().map(value -> new PipeCargo<>(resource, value)).orElse(null);
+    }
+
+    ItemStack recovery(HolderLookup.Provider registries) {
+        var stack = transport.recovery(value, registries);
+        if (stack.isEmpty() || resource != PipeResource.ITEMS && stack.getCount() != 1)
+            throw new IllegalStateException("Expected one recovery container for " + resource.type().id());
+        return stack;
     }
 
     void drop(ServerLevel level, BlockPos pos) {
-        if (items()) {
-            Block.popResource(level, pos, item);
-            return;
-        }
-        var entry = new CompoundTag();
-        entry.putString("type", ResourceType.FLUIDS.id().toString());
-        entry.put("data", save(level.registryAccess()));
-        var resources = new ListTag();
-        resources.add(entry);
-        var payload = new CompoundTag();
-        payload.put("resources", resources);
-        Block.popResource(level, pos, MachineRecoveryItem.create(payload));
+        Block.popResource(level, pos, recovery(level.registryAccess()));
     }
 }

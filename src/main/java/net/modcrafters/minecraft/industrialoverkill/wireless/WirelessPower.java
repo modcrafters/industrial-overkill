@@ -1,6 +1,8 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import com.mojang.serialization.Codec;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponentType;
@@ -21,6 +23,10 @@ import net.neoforged.neoforge.registries.DeferredHolder;
 import net.neoforged.neoforge.registries.DeferredRegister;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
+import zone.moddev.mc.lib.api.automation.AddonCapabilities;
+import zone.moddev.mc.lib.api.automation.AddonSpec;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.machine.definition.MachineFeatureTypes;
 import zone.moddev.mc.lib.machine.feature.FeatureHost;
 import zone.moddev.mc.lib.machine.feature.MachineFeature;
@@ -70,6 +76,29 @@ public final class WirelessPower {
         return stack.getOrDefault(CHANNEL.get(), DyeColor.WHITE);
     }
 
+    // Only registered antenna transfers participate in the radio grid. Other FE devices may be wired.
+    private static final Map<AddonSpec, WirelessTier> RADIOS = new HashMap<>();
+
+    static AddonSpec radio(ItemStack stack) {
+        if (stack.isEmpty()) return null;
+        var transfer = stack.getCapability(AddonCapabilities.TRANSFER);
+        return transfer != null && transfer.resource() == ResourceType.ENERGY && RADIOS.containsKey(transfer)
+            ? transfer : null;
+    }
+
+    static WirelessTier tier(AddonSpec radio) { return RADIOS.get(radio); }
+
+    private static void capabilities(RegisterCapabilitiesEvent event) {
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ANTENNA.get(), AntennaEntity::inputPort);
+        for (var entry : BLOCKS.getEntries()) {
+            var antenna = (AntennaBlock) entry.get();
+            var direction = antenna instanceof AntennaBlock.Emitter ? IoMode.OUTPUT : IoMode.INPUT;
+            var spec = new AddonSpec(entry.getId(), ResourceType.ENERGY, direction, antenna.tier.rate, 1, 0, false);
+            RADIOS.put(spec, antenna.tier);
+            event.registerItem(AddonCapabilities.TRANSFER, (stack, context) -> spec, antenna.asItem());
+        }
+    }
+
     public static void register(IEventBus bus) {
         AntennaEntity.registerScreen();
         ReceiverEntity.registerPorts();
@@ -78,8 +107,7 @@ public final class WirelessPower {
         ITEMS.register(bus);
         TYPES.register(bus);
         COMPONENTS.register(bus);
-        bus.addListener((RegisterCapabilitiesEvent event) ->
-            event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK, ANTENNA.get(), AntennaEntity::inputPort));
+        bus.addListener(WirelessPower::capabilities);
         NeoForge.EVENT_BUS.addListener(WirelessGrid::finishTick);
         MachineFeatureTypes.register(FarmSupplies.id("wireless_receiver"), Set.of(), (definition, host) ->
             new ReceiverUpgrade(definition.id(), (DefinedMachineEntity) host));
@@ -112,8 +140,9 @@ public final class WirelessPower {
             int slot = WirelessUpgrades.radioSlot(active);
             if (slot < 0) return;
             var stack = active.getStackInSlot(slot);
-            var radio = (WirelessItem) stack.getItem();
-            WirelessGrid.receive(machine, channel(stack), radio.antenna().tier, machine.energy, link, () -> active.getStackInSlot(slot) == stack);
+            var radio = radio(stack);
+            if (radio == null || radio.direction() != IoMode.INPUT) return;
+            WirelessGrid.receive(machine, channel(stack), tier(radio), machine.energy, link, () -> active.getStackInSlot(slot) == stack);
         }
     }
 }
