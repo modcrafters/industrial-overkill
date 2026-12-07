@@ -1,10 +1,13 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.MachineLoopSound;
+
 import java.util.WeakHashMap;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.phys.Vec3;
+import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainProcessor;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 
@@ -12,7 +15,7 @@ import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 public final class AgriDroneClient {
     private static final WeakHashMap<DefinedMachineEntity, AgriDroneClient> DRONES = new WeakHashMap<>();
     final AgriDroneFlight flight;
-    private AgriDroneRotorSound hum;
+    private MachineLoopSound<DefinedMachineEntity> hum;
     private long lastUpdate;
     Direction rowDirection;
     Vec3 heading;
@@ -26,7 +29,18 @@ public final class AgriDroneClient {
 
     public static void tick(DefinedMachineEntity machine) {
         var drone = sample(machine);
-        drone.hum = AgriDroneRotorSound.playIfAudible(machine, drone.flight, drone.hum, drone.lastUpdate);
+        drone.hum = MachineLoopSound.play(machine, IndustrialOverkill.AGRI_DRONE_ROTOR.get(), 16,
+            AgriDroneClient::rotor, drone.hum);
+    }
+
+    private static MachineLoopSound.Sample rotor(DefinedMachineEntity owner) {
+        var drone = get(owner);
+        if (drone == null) return null;
+        double time = owner.getLevel().getGameTime();
+        float speed = (float) drone.flight.rotorSpeedAt(time);
+        if (speed <= 0) return null;
+        var dock = AgriDroneFlight.dockPoint(owner.getBlockPos());
+        return new MachineLoopSound.Sample(drone.flight.bodyPositionAt(time, dock), .23f * speed, .52f + .58f * speed);
     }
 
     static AgriDroneClient sample(DefinedMachineEntity machine) {
