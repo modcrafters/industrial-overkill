@@ -1,9 +1,5 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
-import net.minecraft.client.Minecraft;
-import net.modcrafters.minecraft.industrialoverkill.upgrade.ConditionalUpgradeSettings;
-import zone.moddev.mc.lib.gui.runtime.MachineMenu;
-import zone.moddev.mc.lib.gui.sync.ElementStateView;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -19,14 +15,6 @@ public final class WirelessClient {
 
     @SubscribeEvent public static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            ConditionalUpgradeSettings.setClientStateSource(element -> {
-                var client = Minecraft.getInstance();
-                if (!client.isSameThread() || client.player == null) return ElementStateView.DEFAULTS;
-                if (client.player.containerMenu instanceof MachineMenu menu
-                    && element.common().id().flatMap(menu.bound.screen()::find).orElse(null) == element)
-                    return menu.elementStates();
-                return ElementStateView.DEFAULTS;
-            });
             TransmitterOverlay.register();
             WidgetRenderers.GLOBAL.registerInteractive(AntennaEntity.TUNER, WirelessTuner::new);
             WidgetRenderers.GLOBAL.registerInteractive(ReceiverEntity.PORTS, ReceiverPorts::new);

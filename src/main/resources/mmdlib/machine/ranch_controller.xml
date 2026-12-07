@@ -56,7 +56,7 @@
       <upgrades-drawer xmlns:io="https://moddev.zone/industrial-overkill/screen" id="upgrades">
         <vbox padding="0" spacing="0" align="center">
           <machine-upgrades storage="upgrades"/>
-          <ranch:ranch-settings id="ranch_adults_target_settings">
+          <when-upgrade inventory="upgrades" item-tag="industrial_overkill:herd_management" id="ranch_adults_target_settings">
             <label text="ranch.adults_target"/>
             <hbox spacing="2" align="center">
               <button id="adults_target_down" processor="ranch" on-click="industrial_overkill:adults_target_down"
@@ -65,7 +65,7 @@
               <button id="adults_target_up" processor="ranch" on-click="industrial_overkill:adults_target_up"
                       flat="true" icon="industrial_overkill:ranch_target_plus" tooltip="ranch.adults_target.up"/>
             </hbox>
-          </ranch:ranch-settings>
+          </when-upgrade>
           <io:wireless-settings id="wireless_settings">
             <label text="wireless.channel_label"/>
             <custom id="upgrade_channel" type="industrial_overkill:wireless_tuner" width="72" height="72"/>
