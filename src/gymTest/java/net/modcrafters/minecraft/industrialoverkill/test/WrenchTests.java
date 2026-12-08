@@ -2,6 +2,18 @@ package net.modcrafters.minecraft.industrialoverkill.test;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.fluids.FluidStack;
+import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -75,9 +87,46 @@ public final class WrenchTests {
         }
         click(h, player, second, true);
         h.assertTrue(MMDWrenchItem.mode(wrench) == Mode.PICKUP, "Mode wraps to pickup");
+        target.screenItems().insertItem(0, new ItemStack(Items.POTATO), false);
+        target.screenFluids().fill(new FluidStack(Fluids.LAVA, 100), FluidAction.EXECUTE);
+        var automation = target.screenAutomation();
+        int slot = AutomationInventory.addonSlot(automation.index("fuel"), 0);
+        var filter = BuiltInRegistries.ITEM.get(ResourceLocation.parse("mmdlib:basic_item_filter"));
+        automation.slots().setStackInSlot(slot, new ItemStack(filter));
+        target.serverTick();
+        var facing = target.facing();
+        h.assertTrue(target.getProgress() == 1584, "One tick of a catalysed burn");
         click(h, player, second, false);
-        h.assertTrue(level.isEmptyBlock(second) && player.getInventory().countItem(block.asItem()) == 1,
-            "Pickup returns the generator once");
+        var packageItem = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        var bag = player.getInventory();
+        h.assertTrue(level.isEmptyBlock(second) && bag.countItem(packageItem) == 1
+            && bag.countItem(block.asItem()) == 0
+            && level.getEntitiesOfClass(ItemEntity.class, new AABB(second).inflate(1)).isEmpty(),
+            "Only the package is returned, with no loose fuel or module");
+        int packedSlot = bag.findSlotMatchingItem(bag.items.stream().filter(s -> s.is(packageItem)).findFirst().orElseThrow());
+        var packed = bag.removeItemNoUpdate(packedSlot);
+        player.setItemInHand(HAND, packed);
+        var destination = second.south();
+        var base = destination.below();
+        level.setBlockAndUpdate(base, Blocks.STONE.defaultBlockState());
+        var hit = new BlockHitResult(Vec3.atCenterOf(base), Direction.UP, base, false);
+        level.setBlockAndUpdate(destination, Blocks.STONE.defaultBlockState());
+        h.assertTrue(!packed.useOn(new UseOnContext(player, HAND, hit)).consumesAction() && packed.getCount() == 1,
+            "An obstructed placement keeps the package");
+        level.removeBlock(destination, false);
+        h.assertTrue(packed.useOn(new UseOnContext(player, HAND, hit)).consumesAction()
+            && player.getItemInHand(HAND).isEmpty(), "Successful placement consumes one package");
+        var restored = (GeneratorEntity) level.getBlockEntity(destination);
+        h.assertTrue(restored.facing() == facing && restored.energy.stored() == 16 && restored.getProgress() == 1584
+            && restored.screenItems().getStackInSlot(0).is(Items.POTATO)
+            && restored.screenFluids().getFluidInTank(0).getAmount() == 100
+            && restored.screenAutomation().slots().getStackInSlot(slot).is(filter)
+            && restored.screenAutomation().group(automation.index("fuel")).sides().get(RelativeFace.LEFT) == IoMode.DISABLED,
+            "Facing, stored resources, active burn, filter and relative sides move together");
+        for (int tick = 1; tick < 100; tick++) restored.serverTick();
+        h.assertTrue(restored.getProgress() == 0 && restored.energy.stored() == 1600
+            && restored.screenItems().getStackInSlot(0).isEmpty() && restored.screenFluids().getFluidInTank(0).isEmpty(),
+            "The original reservation finishes exactly once");
         h.succeed();
     }
 }
