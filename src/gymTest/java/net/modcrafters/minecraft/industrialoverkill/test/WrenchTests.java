@@ -13,6 +13,7 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -43,8 +44,48 @@ public final class WrenchTests {
         player.setShiftKeyDown(shift);
         var hit = new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false);
         h.assertTrue(CommonHooks.onRightClickBlock(player, HAND, pos, hit).isCanceled(),
-            "The wrench owns the click before the generator menu opens");
+            "The wrench owns the click before the machine menu opens");
         player.setShiftKeyDown(false);
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void dockPacksAndRestoresItsController(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(2, 2, 2));
+        var brain = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:agri_brain"));
+        level.setBlockAndUpdate(pos.below(), Blocks.STONE.defaultBlockState());
+        level.setBlockAndUpdate(pos, brain.defaultBlockState());
+        var machine = (DefinedMachineEntity) level.getBlockEntity(pos);
+        machine.energy.setStored(100);
+        var player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        player.setPos(Vec3.atCenterOf(pos.east(2)));
+        player.setItemInHand(HAND, new ItemStack(MMDLib.MMD_WRENCH.get()));
+        click(h, player, pos.above(), true);
+        var facing = machine.facing().getClockWise();
+        click(h, player, pos.above(), false);
+        h.assertTrue(machine.facing() == facing && machine.hasExtension("dock"),
+            "Rotating through the dock keeps the landing bay above the controller");
+        player.setItemInHand(HAND, new ItemStack(MMDLib.MMD_WRENCH.get()));
+        click(h, player, pos.above(), false);
+        var bag = player.getInventory();
+        var parcel = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
+        h.assertTrue(level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above()) && bag.countItem(parcel) == 1,
+            "Pickup through the dock returns one package and clears both cells");
+        var slot = bag.findSlotMatchingItem(bag.items.stream().filter(s -> s.is(parcel)).findFirst().orElseThrow());
+        var packed = bag.removeItemNoUpdate(slot);
+        player.setItemInHand(HAND, packed);
+        var hit = new BlockHitResult(Vec3.atCenterOf(pos.below()), Direction.UP, pos.below(), false);
+        level.setBlockAndUpdate(pos.above(), Blocks.STONE.defaultBlockState());
+        h.assertTrue(!packed.useOn(new UseOnContext(player, HAND, hit)).consumesAction()
+            && packed.getCount() == 1 && level.isEmptyBlock(pos) && level.getBlockState(pos.above()).is(Blocks.STONE),
+            "An obstructed dock leaves the package and ceiling intact");
+        level.removeBlock(pos.above(), false);
+        h.assertTrue(packed.useOn(new UseOnContext(player, HAND, hit)).consumesAction()
+            && player.getItemInHand(HAND).isEmpty() && level.getBlockEntity(pos) instanceof DefinedMachineEntity restored
+            && restored.hasExtension("dock") && restored.energy.stored() == 100 && restored.facing() == facing,
+            "Unpacking restores the machine state and its dock together");
+        h.succeed();
     }
 
     @GameTest(template = "gym_empty")
