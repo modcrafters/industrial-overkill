@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.WorldItemRenderer;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexFormat;
@@ -15,7 +16,6 @@ import net.minecraft.client.renderer.blockentity.BlockEntityRenderer;
 import net.minecraft.client.renderer.blockentity.BlockEntityRendererProvider;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.client.resources.model.ModelResourceLocation;
-import net.minecraft.world.item.ItemDisplayContext;
 import net.minecraft.world.phys.AABB;
 
 import net.neoforged.neoforge.client.ClientHooks;
@@ -130,15 +130,9 @@ public final class GymRenderer implements BlockEntityRenderer<AnimalGymEntity> {
         float foodY = GymFoodDisplay.height(gym, partialTick);
         renderCord(pose, buffers, light, overlay, foodY + .08f);
         if (!food.isEmpty()) {
-            pose.pushPose();
-            // Hang under the rod's end collar; rotation remains entirely client-side.
-            pose.translate(GymFoodDisplay.X, foodY, .5);
             float spin = ((level.getGameTime() % 160) + partialTick) * 2.25f;
-            pose.mulPose(Axis.YP.rotationDegrees(90 + spin));
-            pose.scale(.38f, .38f, .38f);
-            Minecraft.getInstance().getItemRenderer().renderStatic(food, ItemDisplayContext.FIXED,
-                light, overlay, pose, buffers, gym.getLevel(), 0);
-            pose.popPose();
+            WorldItemRenderer.pedestal(food, level, pose, buffers, light, overlay,
+                new net.minecraft.world.phys.Vec3(GymFoodDisplay.X, foodY, .5), 90 + spin, .38f, .38f, false);
         }
         var sprite = Minecraft.getInstance().getTextureAtlas(TextureAtlas.LOCATION_BLOCKS)
             .apply(BELT_TEXTURE);
