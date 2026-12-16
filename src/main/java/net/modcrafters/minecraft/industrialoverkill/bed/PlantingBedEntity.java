@@ -28,7 +28,7 @@ public final class PlantingBedEntity extends DefinedMachineEntity {
     public final PlantingBedProcessor grower;
 
     public static void register(IEventBus bus) {
-        bus.addListener((RegisterDataMapTypesEvent event) -> event.register(BedCrop.CROPS));
+        bus.addListener((RegisterDataMapTypesEvent event) -> BedCrop.MAPS.register(event));
         MachineContent.registerEntityFactory(FarmSupplies.id("not_a_hydroponic_bed"), PlantingBedEntity::new);
         var key = new MenuComponentKey<>(FarmSupplies.id("bed_planter"), MenuComponent.class);
         MenuComponentRegistry.GLOBAL.register(key, 0, context -> {

@@ -50,7 +50,7 @@ public final class OmnivorousGenerator {
         ITEMS.register(bus);
         TYPES.register(bus);
         bus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(AshItem::registerDispenserBehavior));
-        bus.addListener((RegisterDataMapTypesEvent event) -> event.register(GeneratorFuel.CALORIES));
+        bus.addListener((RegisterDataMapTypesEvent event) -> GeneratorFuel.MAPS.register(event));
         bus.addListener((RegisterCapabilitiesEvent event) -> {
             event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, TYPE.get(), (machine, side) ->
                 machine.screenItems().view(slot -> side == null ? (slot == 0 ? IoMode.INPUT : IoMode.OUTPUT)
