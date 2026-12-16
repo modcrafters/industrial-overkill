@@ -220,8 +220,11 @@ public final class AgriBrainTests {
         level.removeBlock(above, false);
         level.getBlockState(base).tick(level, base, level.random);
         var dock = level.getBlockState(above);
-        require(dock.getBlock() instanceof net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock
+        require(level.getBlockEntity(base) instanceof DefinedMachineEntity owner && owner.hasExtension("dock")
+            && dock.is(BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:agri_brain_dock")))
             && !dock.canBeReplaced(), "The cleared bay reserves its block even without power");
+        require(dock.getBlock().getCloneItemStack(level, above, dock).is(brain.asItem()),
+            "Picking the dock selects its controller");
         var clearance = net.minecraft.world.phys.shapes.Shapes.box(0, 0, 0, 1, .5, 1);
         require(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(dock.getCollisionShape(level, above),
             clearance, net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME),

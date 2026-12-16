@@ -34,14 +34,11 @@ import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 /** Reserves the block above an agricultural machine and forwards interaction to its controller. */
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID)
 public final class AgriDockBlock extends Block {
-    private static final ResourceKey<Block> CONTROLLER = ResourceKey.create(Registries.BLOCK,
-        ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "agri_brain"));
     private static final ResourceKey<Block> RANCH = ResourceKey.create(Registries.BLOCK,
         ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "ranch_controller"));
     private static final ResourceKey<Block> BED = ResourceKey.create(Registries.BLOCK,
         ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "not_a_hydroponic_bed"));
     private static final DeferredRegister.Blocks BLOCKS = DeferredRegister.createBlocks(IndustrialOverkill.MOD_ID);
-    private static final java.util.function.Supplier<AgriDockBlock> DOCK = registerRoof("agri_brain_dock", CONTROLLER);
     private static final java.util.function.Supplier<AgriDockBlock> ANTENNA = registerRoof("ranch_antenna_mount", RANCH);
     private static final java.util.function.Supplier<AgriDockBlock> CROP_SPACE = registerRoof("planting_bed_crop_space", BED);
     // Reserve the full half-block even when the animated equipment moves away.
@@ -64,9 +61,7 @@ public final class AgriDockBlock extends Block {
 
     public static void register(IEventBus bus) { BLOCKS.register(bus); }
 
-    public static boolean isController(BlockState state) { return state.is(CONTROLLER); }
-
-    public static boolean hasRoofExtension(BlockState state) { return state.is(CONTROLLER) || state.is(RANCH) || state.is(BED); }
+    public static boolean hasRoofExtension(BlockState state) { return state.is(RANCH) || state.is(BED); }
 
     public static boolean isRanchMount(BlockState state) { return state.is(ANTENNA.get()); }
 
@@ -74,7 +69,7 @@ public final class AgriDockBlock extends Block {
 
     private static BlockState roof(BlockState controller) {
         if (controller.is(BED)) return CROP_SPACE.get().defaultBlockState();
-        return (controller.is(RANCH) ? ANTENNA : DOCK).get().defaultBlockState();
+        return ANTENNA.get().defaultBlockState();
     }
 
     public static boolean hasRoom(Level level, BlockPos base, BlockState controller) {
