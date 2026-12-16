@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.0.4.121012+Neo`. JEI is optional.
+For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.1.0.121012+Neo`. JEI is optional.
 
 ### New since v0.0.1-alpha
 
