@@ -615,7 +615,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
                 if (rule == null || !belongsToVisit(level, pos, Job.TAP)
                     || !cooldowns.ready(visitRoot, level.getGameTime()) || !ArboristHarvest.tap(level, host, pos, rule)) return false;
                 collection.removeIf(candidate -> candidate.job == Job.TAP);
-                cooldowns.tapped(visitRoot, level.getGameTime() + rule.cooldown());
+                cooldowns.setUntil(visitRoot, level.getGameTime() + rule.cooldown());
                 return true;
             }
             case CUT -> {
