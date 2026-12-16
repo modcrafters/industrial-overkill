@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.TargetIndicator;
+import zone.moddev.mc.lib.client.WorldLink;
 import java.util.WeakHashMap;
 
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -61,9 +63,7 @@ public final class RanchAntennaRenderer implements BlockEntityRenderer<DefinedMa
         var direction = Vec3.atLowerCornerOf(machine.facing().getOpposite().getNormal());
         if (scan != null) {
             var target = scan.target();
-            var animal = level.getEntity(target.entityId());
-            var center = animal == null || !animal.isAlive() ? target.center()
-                : animal.getPosition(partialTick).add(0, animal.getBbHeight() / 2.0, 0);
+            var center = TargetIndicator.entityCenter(level, target.entityId(), target.center(), partialTick);
             var toward = center.subtract(pivot).normalize();
             if (toward.lengthSqr() > 0) {
                 if (scan.moving()) {
@@ -101,15 +101,13 @@ public final class RanchAntennaRenderer implements BlockEntityRenderer<DefinedMa
         var last = lastPulses.get(machine);
         if (last != null && (last.tick == tick || last.target == target && tick - last.tick < 2)) return;
         lastPulses.put(machine, new Pulse(tick, target));
-        int points = Math.clamp((int) Math.ceil(start.distanceTo(end) * density), 2, 64);
-        for (int i = 0; i <= points; i++) {
-            var point = start.lerp(end, i / (double) points);
+        TargetIndicator.trail(new WorldLink(start, end), density, 64, point -> {
             var spark = client.particleEngine.createParticle(SIGNAL, point.x, point.y, point.z, 0, 0, 0);
             if (spark != null) {
                 spark.setParticleSpeed(0, 0, 0);
                 spark.setLifetime(2);
             }
-        }
+        });
     }
 
     private static RanchScan activeScan(DefinedMachineEntity machine) {
