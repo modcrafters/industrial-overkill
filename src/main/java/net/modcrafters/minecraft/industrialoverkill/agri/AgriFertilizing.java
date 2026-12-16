@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.agri;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineActor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.block.Block;
@@ -97,7 +98,7 @@ final class AgriFertilizing {
         int remaining = remaining(state);
         if (remaining <= 0) return false;
         var player = FakePlayerFactory.get(level, AgriTilling.PROFILE);
-        if (!player.mayBuild() || !level.mayInteract(player, pos)
+        if (!MachineActor.mayInteract(level, player, pos)
             || !CommonHooks.canCropGrow(level, pos, state, true) || level.getBlockState(pos) != state) return false;
         // An eligible ash attempt spends the dose and FE even when the crop stays at its current age.
         if (usingAsh && !AshItem.takesEffect(level.random)) return true;

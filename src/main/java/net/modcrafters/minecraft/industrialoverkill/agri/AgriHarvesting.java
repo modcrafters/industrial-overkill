@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.agri;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineActor;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,7 +11,6 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.TagKey;
-import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
@@ -21,9 +21,6 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.level.block.state.properties.IntegerProperty;
 import net.minecraft.world.level.gameevent.GameEvent;
-import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.CommonHooks;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.modcrafters.minecraft.industrialoverkill.api.agri.AgriHarvestHandler;
 import net.modcrafters.minecraft.industrialoverkill.api.agri.AgriHarvestHandler.Harvest;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
@@ -93,15 +90,9 @@ final class AgriHarvesting {
         if (harvest == null) return false;
         var pos = harvest.target();
         var state = level.getBlockState(pos);
-        var player = FakePlayerFactory.get(level, AgriTilling.PROFILE);
-        if (!player.mayBuild() || !level.mayInteract(player, pos)) return false;
-        var oldPosition = player.position();
-        var oldHand = player.getMainHandItem();
-        try {
-            player.setPos(Vec3.atCenterOf(machine.getBlockPos()));
-            player.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-            if (CommonHooks.fireBlockBreak(level, player.gameMode.getGameModeForPlayer(), player, pos, state).isCanceled()
-                || !level.getBlockState(pos).equals(state) || machine.isRemoved()) return false;
+        try (var actor = new MachineActor(level, AgriTilling.PROFILE, machine.getBlockPos(), ItemStack.EMPTY)) {
+            var player = actor.player();
+            if (!actor.allowBreak(pos, state) || machine.isRemoved()) return false;
             var current = inspect(level, base);
             if (current == null || !current.target().equals(pos) || !current.replacement().equals(harvest.replacement())) return false;
 
@@ -126,9 +117,6 @@ final class AgriHarvesting {
                 level.gameEvent(GameEvent.BLOCK_CHANGE, pos, GameEvent.Context.of(player, current.replacement()));
             }
             return true;
-        } finally {
-            player.setItemInHand(InteractionHand.MAIN_HAND, oldHand);
-            player.setPos(oldPosition);
         }
     }
 
