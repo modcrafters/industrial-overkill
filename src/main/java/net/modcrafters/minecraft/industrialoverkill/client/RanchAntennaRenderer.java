@@ -26,7 +26,6 @@ import net.neoforged.neoforge.client.model.data.ModelData;
 import org.joml.Vector3f;
 
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
-import net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock;
 import net.modcrafters.minecraft.industrialoverkill.ranch.RanchScan;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
@@ -56,7 +55,7 @@ public final class RanchAntennaRenderer implements BlockEntityRenderer<DefinedMa
         int light, int overlay) {
         var level = machine.getLevel();
         var block = machine.getBlockPos();
-        if (level == null || !AgriDockBlock.isRanchMount(level.getBlockState(block.above()))) return;
+        if (level == null || !machine.hasExtension("antenna")) return;
         long tick = level.getGameTime();
         var scan = activeScan(machine);
         var pivot = Vec3.atLowerCornerOf(block).add(PIVOT);

@@ -11,6 +11,15 @@
     <part id="powered_sides" model="industrial_overkill:block/machine/ranching_powered_sides"
           when="$energy.energy.stored &gt;= 100 &amp;&amp; $processors.ranch.status == 'RUNNING' &amp;&amp; !$processors.ranch.paused &amp;&amp; !$processors.ranch.held"/>
   </appearance>
+  <extensions>
+    <extension id="antenna" block="industrial_overkill:ranch_antenna_mount" offset="0 1 0"
+               rotate="false" hardness="3.5" sound="metal">
+      <appearance model="industrial_overkill:block/ranch_antenna_mount"/>
+      <shapes>
+        <shape bounds="0 0 0 16 8 16"/>
+      </shapes>
+    </extension>
+  </extensions>
   <visualizers range-color="#F4C85B" work-color="#FFD66F"/>
   <feature id="upgrades" range-storage="upgrades"/>
   <feature id="ranch_client_state" type="industrial_overkill:ranch_client_state"/>
