@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -23,7 +25,7 @@ import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
 public final class FarmRecipeCatalog implements RecipeCatalog {
-    public record Entry(ResourceLocation id, FarmRecipeView view) {}
+    public record Entry(ResourceLocation id, MachineRecipeView view) {}
 
     private static final ProjectedRecipeCatalog<Entry> MAKER = project(FarmRecipeBooks.FERTILIZER_MAKER);
     private static final ProjectedRecipeCatalog<Entry> FILTER = project(FarmRecipeBooks.SEWAGE_FILTER);
@@ -46,13 +48,15 @@ public final class FarmRecipeCatalog implements RecipeCatalog {
     }
 
     private static List<Entry> entries(boolean filter, ClientLevel level) {
+        var grid = RecipeGrid.find(filter ? FarmRecipeBooks.SEWAGE_FILTER : FarmRecipeBooks.FERTILIZER_MAKER)
+            .orElse(RecipeGrid.DEFAULT);
         var entries = new ArrayList<Entry>();
         if (filter) {
             MachineContent.recipeType(FarmRecipeBooks.SEWAGE_FILTER).recipes(level.getRecipeManager())
-                .forEach(entry -> entries.add(new Entry(entry.id(), new FarmRecipeView(entry.value().recipe()))));
+                .forEach(entry -> entries.add(new Entry(entry.id(), new MachineRecipeView(entry.value().recipe(), grid))));
         } else {
             FertilizerMakerProcessor.recipePreviews().forEach(entry ->
-                entries.add(new Entry(entry.id(), new FarmRecipeView(entry.recipe()))));
+                entries.add(new Entry(entry.id(), new MachineRecipeView(entry.recipe(), grid))));
         }
         entries.removeIf(entry -> !entry.view().available());
         return entries;

@@ -12,8 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.modcrafters.minecraft.industrialoverkill.client.GeneratorRecipeCatalog;
 import net.modcrafters.minecraft.industrialoverkill.client.GeneratorRecipeCatalog.Entry;
 import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
-import zone.moddev.mc.lib.client.jei.PresentedRecipeCategory;
-import zone.moddev.mc.lib.gui.client.recipe.RecipePresentation;
+import zone.moddev.mc.lib.client.jei.GridRecipeCategory;
 
 @JeiPlugin
 public final class GeneratorJeiPlugin implements IModPlugin {
@@ -28,12 +27,8 @@ public final class GeneratorJeiPlugin implements IModPlugin {
         entries = GeneratorRecipeCatalog.entries();
         var generator = new ItemStack(OmnivorousGenerator.BLOCK.get());
         var icon = registration.getJeiHelpers().getGuiHelper().createDrawableItemStack(generator);
-        int width = entries.stream().mapToInt(entry -> entry.view().width()).max().orElse(1);
-        int height = entries.stream().mapToInt(entry -> entry.view().height()).max().orElse(1);
-        registration.addRecipeCategories(new PresentedRecipeCategory<>(TYPE, generator.getHoverName(), icon, width, height) {
-            @Override public RecipePresentation presentation(Entry entry) { return entry.view(); }
-            @Override public ResourceLocation getRegistryName(Entry entry) { return entry.id(); }
-        });
+        registration.addRecipeCategories(new GridRecipeCategory<>(TYPE, generator.getHoverName(), icon,
+            entries, Entry::view, Entry::id));
     }
 
     @Override public void registerRecipes(IRecipeRegistration registration) {

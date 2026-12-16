@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -30,7 +32,7 @@ import zone.moddev.mc.lib.gui.client.recipe.RecipeDrawer;
 
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class GeneratorRecipeCatalog implements RecipeCatalog {
-    public record Entry(ResourceLocation id, boolean food, FarmRecipeView view) {}
+    public record Entry(ResourceLocation id, boolean food, MachineRecipeView view) {}
 
     private static final ProjectedRecipeCatalog<Entry> CATALOG = new ProjectedRecipeCatalog<>(
         GeneratorRecipeCatalog::recipes, (a, b) -> 0, GeneratorRecipeCatalog::project, (group, choice) -> false);
@@ -57,6 +59,8 @@ public final class GeneratorRecipeCatalog implements RecipeCatalog {
 
     public static List<Entry> recipes(ClientLevel level) {
         if (level == null) return List.of();
+        var grid = RecipeGrid.find(OmnivorousGenerator.ID)
+            .orElse(RecipeGrid.DEFAULT);
         var entries = new ArrayList<Entry>();
         var catalysts = GeneratorCatalyst.rules(level).values();
         for (var id : BuiltInRegistries.ITEM.keySet().stream().sorted().toList()) {
@@ -66,20 +70,20 @@ public final class GeneratorRecipeCatalog implements RecipeCatalog {
             var food = stack.getFoodProperties(null);
             boolean edible = food != null && food.nutrition() > 0;
             var recipeId = OmnivorousGenerator.ID.withPath("burn/" + id.getNamespace() + "/" + id.getPath());
-            entries.add(entry(recipeId, edible, stack, fuel, null));
+            entries.add(entry(grid, recipeId, edible, stack, fuel, null));
             for (var rule : catalysts) {
                 var catalyst = rule.value();
                 var variant = recipeId.withPath("catalyzed/" + rule.id().getNamespace() + "/" + rule.id().getPath()
                     + "/" + id.getNamespace() + "/" + id.getPath());
-                entries.add(entry(variant, edible, stack, GeneratorFuel.forStack(level, stack, catalyst), catalyst));
+                entries.add(entry(grid, variant, edible, stack, GeneratorFuel.forStack(level, stack, catalyst), catalyst));
             }
         }
         return List.copyOf(entries);
     }
 
-    private static Entry entry(ResourceLocation id, boolean food, ItemStack stack, GeneratorFuel fuel, GeneratorCatalyst catalyst) {
+    private static Entry entry(RecipeGrid grid, ResourceLocation id, boolean food, ItemStack stack, GeneratorFuel fuel, GeneratorCatalyst catalyst) {
         var stats = Component.translatable("omnivore.serving", fuel.energy(), fuel.rate());
-        return new Entry(id, food, new FarmRecipeView(fuel.recipe(stack, catalyst), stats));
+        return new Entry(id, food, new MachineRecipeView(fuel.recipe(stack, catalyst), grid, stats));
     }
 
     @Override public List<Group> groups() { return CATALOG.groups(); }
