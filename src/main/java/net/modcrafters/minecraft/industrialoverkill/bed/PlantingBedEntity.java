@@ -9,7 +9,6 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
-import net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock;
 import zone.moddev.mc.lib.api.automation.AutomationGroupMigration;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories.Address;
@@ -70,11 +69,8 @@ public final class PlantingBedEntity extends DefinedMachineEntity {
     private Item installedSeed() { return items.inventory("input").getStackInSlot(SEED_SLOT).getItem(); }
 
     public boolean hasCropSpace() {
-        return level != null && AgriDockBlock.isCropSpace(level.getBlockState(worldPosition.above()));
+        return hasExtension("crop_space");
     }
-
-    @Override
-    protected boolean processingAllowed() { return hasCropSpace(); }
 
     private void refreshPlanting() {
         if (level != null && !level.isClientSide)

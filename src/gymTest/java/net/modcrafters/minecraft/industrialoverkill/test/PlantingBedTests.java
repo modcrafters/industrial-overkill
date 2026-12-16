@@ -90,12 +90,14 @@ public final class PlantingBedTests {
         bed.energy.setStored(100);
         bed.fluids.restoreFluid(0, new FluidStack(Fluids.WATER, 250));
         bed.serverTick();
-        require(level.getBlockState(above).is(Blocks.STONE) && !bed.hasCropSpace() && bed.energy.stored() == 100
+        require(level.getBlockState(above).is(Blocks.STONE) && !bed.hasCropSpace() && !bed.extensionsReady()
+            && bed.energy.stored() == 100
             && bed.fluids.getFluidInTank(0).getAmount() == 250, "A covered bed preserves the ceiling and its inputs");
         level.removeBlock(above, false);
         level.getBlockState(base).tick(level, base, level.random);
         var space = level.getBlockState(above);
-        require(bed.hasCropSpace() && !space.canBeReplaced() && space.getCollisionShape(level, above).isEmpty(),
+        require(bed.hasCropSpace() && bed.extensionsReady() && !space.canBeReplaced()
+            && space.getCollisionShape(level, above).isEmpty(),
             "The bed reserves a passable cell for the crop");
         bed.serverTick();
         require(PlantingBedProcessor.progress(bed) == 10, "Growth begins when headroom is available");
