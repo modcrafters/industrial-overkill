@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.WorldLink;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.math.Axis;
@@ -103,32 +104,12 @@ public final class TeslaArcRenderer<T extends AntennaEntity> implements BlockEnt
 
     static void arc(VertexConsumer out, Matrix4f matrix, Random random, Vec3 start, Vec3 end, int steps, float width,
                     int core, int glow) {
-        var previous = start;
-        for (int i = 1; i <= steps; i++) {
-            var point = i == steps ? end : start.lerp(end, (double) i / steps)
-                .add((random.nextDouble() - .5) * .09, (random.nextDouble() - .5) * .045, (random.nextDouble() - .5) * .09);
-            tube(out, matrix, previous, point, width, core);
-            tube(out, matrix, previous, point, width * 2.8f, glow);
-            previous = point;
-        }
-    }
-
-    // Square cross-sections share corners at every bend, even when viewed along an arc.
-    private static final int[] CORNER_X = {-1, 1, 1, -1};
-    private static final int[] CORNER_Z = {-1, -1, 1, 1};
-
-    static void tube(VertexConsumer out, Matrix4f matrix, Vec3 a, Vec3 b, float radius, int color) {
-        for (int i = 0; i < 4; i++) {
-            int j = (i + 1) % 4;
-            corner(out, matrix, a, i, radius, color);
-            corner(out, matrix, b, i, radius, color);
-            corner(out, matrix, b, j, radius, color);
-            corner(out, matrix, a, j, radius, color);
-        }
-    }
-
-    private static void corner(VertexConsumer out, Matrix4f matrix, Vec3 point, int i, float radius, int color) {
-        out.addVertex(matrix, (float) point.x + radius * CORNER_X[i], (float) point.y,
-            (float) point.z + radius * CORNER_Z[i]).setColor(color);
+        var x = new Vec3(width, 0, 0);
+        var z = new Vec3(0, 0, width);
+        new WorldLink(start, end).segments(steps, p -> p.add((random.nextDouble() - .5) * .09,
+            (random.nextDouble() - .5) * .045, (random.nextDouble() - .5) * .09), segment -> {
+                segment.tube(out, matrix, x, z, core);
+                segment.tube(out, matrix, x.scale(2.8), z.scale(2.8), glow);
+            });
     }
 }
