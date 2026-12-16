@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.BillboardItemBatch;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.HashMap;
@@ -133,7 +134,7 @@ public final class PipeCargoRenderer {
         }
     }
 
-    private static final PipeItemBatch ITEMS = new PipeItemBatch();
+    private static final BillboardItemBatch ITEMS = new BillboardItemBatch(.16f, LightTexture.FULL_BRIGHT);
     private static final PipeCube FLUID_CORE = new PipeCube(.084f);
     private static final PipeCube CUSTOM_CORE = new PipeCube(.084f);
     private static final PipeCube SHELL = new PipeCube(.102f);
