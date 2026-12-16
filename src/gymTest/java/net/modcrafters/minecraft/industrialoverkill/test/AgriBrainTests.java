@@ -220,7 +220,8 @@ public final class AgriBrainTests {
         level.removeBlock(above, false);
         level.getBlockState(base).tick(level, base, level.random);
         var dock = level.getBlockState(above);
-        require(level.getBlockEntity(base) instanceof DefinedMachineEntity owner && owner.hasExtension("dock")
+        var owner = (DefinedMachineEntity) level.getBlockEntity(base);
+        require(owner.hasExtension("dock") && owner.screenInteractionAnchor(above)
             && dock.is(BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:agri_brain_dock")))
             && !dock.canBeReplaced(), "The cleared bay reserves its block even without power");
         require(dock.getBlock().getCloneItemStack(level, above, dock).is(brain.asItem()),
@@ -229,6 +230,12 @@ public final class AgriBrainTests {
         require(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(dock.getCollisionShape(level, above),
             clearance, net.minecraft.world.phys.shapes.BooleanOp.NOT_SAME),
             "The entire roof has collision up to exactly one and a half blocks");
+        level.setBlockAndUpdate(above, Blocks.STONE.defaultBlockState());
+        require(!owner.screenInteractionAnchor(above) && owner.extensionsReady(),
+            "A replacement is not an interaction target and the optional dock does not gate processing");
+        level.removeBlock(above, false);
+        level.getBlockState(base).tick(level, base, level.random);
+        require(owner.screenInteractionAnchor(above), "Repair restores the interaction target");
         level.removeBlock(base, false);
         require(level.isEmptyBlock(above), "Removing the machine frees its landing bay");
         var placed = brain.getStateForPlacement(context);
