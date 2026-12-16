@@ -251,7 +251,7 @@ public final class CollarEditor implements WidgetInstance {
             }
             if (renderedSide != menu.side()) return Click.PASS;
             if (side != menu.side() && menu.connected(side)) send(CollarMenu.selectFace(side));
-            else if (side == menu.side() && menu.available())
+            else if (side == menu.side() && menu.available() && menu.group().sides().configurable())
                 send((button == 1 ? CollarMenu.REVERSE : CollarMenu.CYCLE) + menu.mode().ordinal());
             return Click.CONSUME;
         }

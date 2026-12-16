@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import zone.moddev.mc.lib.api.automation.ResourceNetwork;
 
 import java.util.ArrayDeque;
@@ -59,9 +60,14 @@ final class PipeNetwork extends SavedData {
         if (tick % PipeModule.INTERVAL == 0) network.dispatch(level);
     }
 
+    private static BlockPos storagePosition(ServerLevel level, BlockPos pos) {
+        var access = MachinePorts.at(level, pos);
+        return access == null ? pos : access.owner().getBlockPos();
+    }
+
     /** A destination's different faces can share the same backing storage. Reserve across all of them. */
     private record Reservation(BlockPos target, PipeResource<?, ?> resource) {
-        Reservation(PipePort port) { this(port.address().target(), port.resource()); }
+        Reservation(PipePort port) { this(port.storagePosition(), port.resource()); }
     }
 
     /** Allow one new field per destination per pulse, accounting for the previous pulses still in transit. */
@@ -71,8 +77,8 @@ final class PipeNetwork extends SavedData {
         final Map<ResourceGroup<?>, Set<Object>> preferred = new HashMap<>();
         final Map<Reservation, PipeCargo.Pending> incoming = new HashMap<>();
 
-        void track(Shipment shipment) {
-            var key = new Reservation(shipment.destination.target(), shipment.cargo.resource());
+        void track(ServerLevel level, Shipment shipment) {
+            var key = new Reservation(storagePosition(level, shipment.destination.target()), shipment.cargo.resource());
             incoming.computeIfAbsent(key, ignored -> new PipeCargo.Pending()).add(shipment.cargo);
         }
 
@@ -95,7 +101,7 @@ final class PipeNetwork extends SavedData {
         var waiting = new LinkedHashMap<BlockPos, List<Shipment>>();
         for (var shipment : shipments) {
             if (shipment.destination != null)
-                reserved.track(shipment);
+                reserved.track(level, shipment);
             else waiting.computeIfAbsent(shipment.pos(), ignored -> new ArrayList<>()).add(shipment);
         }
         var used = new HashSet<PipePort.Module>();
@@ -178,7 +184,7 @@ final class PipeNetwork extends SavedData {
         if (target.buffered() && reserved.pending(target) != null) return false;
         if (source.machine() && source.pusher() != null) return false;
         if (source.resource() != target.resource() || source.outputChannel() != target.inputChannel()
-            || source.address().target().equals(target.address().target())
+            || source.storagePosition().equals(target.storagePosition())
             || !source.mode().canExtract() || !target.mode().canInsert()
             || used.contains(source.pusher()) || used.contains(target.puller())
             || reserved.claimed.contains(new Reservation(target))) return false;
@@ -219,10 +225,10 @@ final class PipeNetwork extends SavedData {
         return new Routes(level, null).from(start);
     }
 
-    private Reservations outstanding() {
+    private Reservations outstanding(ServerLevel level) {
         var reserved = new Reservations();
         for (var shipment : shipments)
-            if (shipment.destination != null) reserved.track(shipment);
+            if (shipment.destination != null) reserved.track(level, shipment);
         return reserved;
     }
 
@@ -232,10 +238,11 @@ final class PipeNetwork extends SavedData {
         routing = true;
         try {
             var paths = endpoints(level, pipe);
-            var reserved = outstanding();
+            var reserved = outstanding(level);
             var source = pipe.relative(side);
+            var owner = storagePosition(level, source);
             for (var target : paths.neighbors) {
-                if (target.address().target().equals(source) || target.inputChannel() != channel
+                if (target.storagePosition().equals(owner) || target.inputChannel() != channel
                     || target.resource() != offered.resource()) continue;
                 var pending = reserved.pending(target);
                 if (target.buffered() && pending != null) continue;
@@ -263,7 +270,7 @@ final class PipeNetwork extends SavedData {
         if (routing || !target.buffered() || max <= 0) return false;
         routing = true;
         try {
-            var reserved = outstanding();
+            var reserved = outstanding(level);
             if (reserved.pending(target) != null) return true;
             var paths = endpoints(level, target.address().pipe());
             for (var source : paths.neighbors) {

@@ -1,5 +1,10 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import net.neoforged.neoforge.items.ItemStackHandler;
+import zone.moddev.mc.lib.api.capabilities.SideConfig;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import java.util.List;
 import zone.moddev.mc.lib.common.item.BasicTransferModules;
 import zone.moddev.mc.lib.common.item.BasicFilterItem;
 
@@ -30,6 +35,33 @@ import zone.moddev.mc.lib.gui.drawer.BuiltinDrawers;
 @GameTestHolder(IndustrialOverkill.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CollarMenuTests {
+    @GameTest(template = "gym_empty")
+    public static void collarUsesOnlyTheConnectedAccessPoint(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var pipe = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:logistics_pipe"));
+        level.setBlockAndUpdate(pos, pipe.defaultBlockState());
+        var collar = CollarEntity.menuHost(level, pos);
+        var base = pos.east().below();
+        level.setBlockAndUpdate(base, Blocks.BARREL.defaultBlockState());
+        var storage = new ItemStackHandler(1);
+        var main = new ResourceGroup<>("cargo", Component.literal("Cargo"), 0, ResourceType.ITEMS,
+            IoMode.BOTH, List.of(0), List.of(), new SideConfig(IoMode.BOTH)).bind(() -> Direction.NORTH, side -> storage);
+        var top = new ResourceGroup<>("dock", main.name(), 0, ResourceType.ITEMS, IoMode.INPUT,
+            List.of(0), List.of(), new SideConfig(IoMode.INPUT)).endpoint("dock", main.id())
+            .location(base::above, () -> true).bind(() -> Direction.NORTH, side -> storage);
+        var inventory = new AutomationInventory(level.getBlockEntity(base), List.of(main, top));
+        var endpoint = new CollarMenu.Endpoint(null, inventory, List.of(top), true, true);
+        h.assertTrue(endpoint.index(0) == 1, "The first visible row maps to the extension's slots");
+        var ports = new java.util.ArrayList<PipePort>();
+        PipePort.resolve(level, collar, Direction.EAST, inventory, 0, ports);
+        PipePort.resolve(level, collar, Direction.EAST, inventory, 1, ports);
+        h.assertTrue(ports.size() == 1 && ports.getFirst().group() == top
+            && ports.getFirst().storagePosition().equals(base) && ports.getFirst().address().target().equals(base.above()),
+            "Route to the dock and reserve against its controller");
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty")
     public static void installedFiltersKeepTheCollarAndCursor(GameTestHelper h) {
         var level = h.getLevel();

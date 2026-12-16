@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import java.util.ArrayList;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -75,7 +76,7 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
         DyeColor channel;
         if (port == null) {
             // An eject-only neighbour need not expose storage of its own. Never bypass configured sides.
-            if (scope != null) return 0;
+            if (scope != null || MachinePorts.at(level, collar.getBlockPos().relative(side)) != null) return 0;
             var inventory = collar.configuration(side, false);
             if (inventory != null && inventory.groups().stream().anyMatch(g -> g.type() == resource.type())) return 0;
             channel = DyeColor.BLACK;

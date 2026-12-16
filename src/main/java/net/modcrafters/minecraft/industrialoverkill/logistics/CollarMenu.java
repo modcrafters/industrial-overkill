@@ -91,7 +91,12 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
     private long nextStuckRefresh = Long.MIN_VALUE;
     private final CollarEntity collar;
     record Endpoint(BlockEntity target, AutomationInventory inventory, List<ResourceGroup<?>> groups,
-        boolean shared, boolean addons) {}
+        boolean shared, boolean addons) {
+        // The client has a compact list. The server stores every access point in the controller.
+        int index(int local) {
+            return inventory == null ? local : inventory.index(groups.get(local).id());
+        }
+    }
 
     private final EnumMap<Direction, Endpoint> endpoints;
     private static final Direction[] SIDES = Direction.values();
@@ -101,7 +106,7 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
     public boolean connected(Direction side) { return endpoints.containsKey(side); }
     private Endpoint endpoint() { return endpoints.get(side()); }
     public boolean shared() { return endpoint().shared(); }
-    public boolean addons() { return endpoint().addons(); }
+    public boolean addons() { return endpoint().addons() && group().addonsEnabled(); }
 
     static void register() {
         WidgetTypes.GLOBAL.register(EDITOR, new WidgetType(java.util.Set.of(), widget -> {}, List.of(CONFIGURE, LINK, FILL, OPEN_ADDON, EDIT_ADDON)));
@@ -127,6 +132,8 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             data.writeResourceLocation(group.type().id());
             data.writeEnum(group.supported());
             data.writeInt(group.colour());
+            data.writeBoolean(group.addonsEnabled());
+            data.writeBoolean(group.sides().configurable());
             ComponentSerialization.STREAM_CODEC.encode(data, group.name());
         }
     }
@@ -138,9 +145,11 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             var type = ResourceType.require(data.readResourceLocation());
             var supported = data.readEnum(IoMode.class);
             int colour = data.readInt();
+            boolean addons = data.readBoolean();
+            boolean configurable = data.readBoolean();
             var name = ComponentSerialization.STREAM_CODEC.decode(data);
             groups.add(new ResourceGroup<>("group_" + i, name, colour, type, supported,
-                List.of(), List.of(), new SideConfig(IoMode.DISABLED)));
+                List.of(), List.of(), new SideConfig(IoMode.DISABLED).constrain(java.util.Set.of(), configurable)).addons(addons));
         }
         return groups;
     }
@@ -240,8 +249,8 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             if (entry.index != slot || !entry.isActive()) continue;
             var stack = entry.getItem();
             var provider = AddonCapabilities.configuration(stack);
-            if (provider == null || !inventory.accepts(selected() * SLOTS_PER_GROUP + local, stack)) return false;
-            var row = new AddonRow(inventory, selected());
+            if (provider == null || !inventory.accepts(endpoint().index(selected()) * SLOTS_PER_GROUP + local, stack)) return false;
+            var row = new AddonRow(inventory, endpoint().index(selected()));
             nextAddon = nextAddon % 4095 + 1;
             int handle = (nextAddon << 3) | local;
             var editor = row.open(local, handle).orElse(null);
@@ -425,7 +434,7 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             var endpoint = endpoints.get(side);
             var other = collar.getBlockPos().relative(side);
             if (!level.hasChunkAt(other) || level.getBlockEntity(other) != endpoint.target()
-                || !collar.ownsConfiguration(side, endpoint.inventory())
+                || !collar.ownsConfiguration(side, endpoint.inventory(), endpoint.groups())
                 || !LogisticsPipeBlock.connection(collar.getBlockState(), side).endpoint()
                 || !player.canInteractWithBlock(other, 4.0)) return false;
         }
@@ -520,12 +529,12 @@ public final class CollarMenu extends MachineMenu implements AddonSession {
             var faceSlots = new java.util.ArrayList<Slot>();
             slots.put(side, faceSlots);
             var origin = menu.layout().bounds(menu.bound.screen().find("connection").orElseThrow());
-            for (int i = 0; i < storage.getSlots(); i++) {
+            for (int i = 0; i < endpoint.groups().size() * SLOTS_PER_GROUP; i++) {
                 int group = i / SLOTS_PER_GROUP;
                 int local = i % SLOTS_PER_GROUP;
                 var element = AutomationInventoryElement.defaultSlot(local);
-                var slot = element.createSlot(storage, i, frame(local).offset(origin.x(), origin.y()),
-                    () -> side == menu.side() && group == menu.selected() && visible(local), menu::interacting, () -> {
+                var slot = element.createSlot(storage, endpoint.index(group) * SLOTS_PER_GROUP + local, frame(local).offset(origin.x(), origin.y()),
+                    () -> side == menu.side() && group == menu.selected() && menu.addons() && visible(local), menu::interacting, () -> {
                         if (inventory != null) inventory.owner().setChanged();
                     });
                 registrar.add(slot, element, element.role(), endpoint.groups().get(group).id());

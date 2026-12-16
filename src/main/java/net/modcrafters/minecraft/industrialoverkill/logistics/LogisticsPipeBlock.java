@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import com.mojang.serialization.MapCodec;
 import java.util.EnumMap;
 import java.util.List;
@@ -314,6 +315,8 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
             ? Connection.CLOSED : Connection.PIPE;
         if (neighbor.isAir() || !(level instanceof Level world)) return Connection.CLOSED;
         var face = side.getOpposite();
+        var access = MachinePorts.at(world, pos);
+        if (access != null) return CollarEntity.groups(access, side).isEmpty() ? Connection.CLOSED : Connection.MACHINE;
         // A disabled machine side may stop exposing its directional capabilities.
         if (world.getBlockEntity(pos) instanceof ScreenHost host) {
             var inventory = host.screenAutomation();

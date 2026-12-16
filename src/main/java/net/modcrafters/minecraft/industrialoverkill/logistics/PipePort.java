@@ -21,6 +21,10 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
     }
 
     // Only collars run their own add-ons. A machine with a standard pipe endpoint owns its scheduler.
+    BlockPos storagePosition() {
+        return machine() ? inventory.owner().getBlockPos() : address.target();
+    }
+
     boolean machine() {
         return inventory != null && !(inventory.owner() instanceof CollarEntity);
     }
@@ -81,6 +85,8 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
     static void resolve(ServerLevel level, CollarEntity collar, Direction side,
                                 AutomationInventory inventory, int index, List<PipePort> ports) {
         var group = inventory.group(index);
+        if (inventory.owner() != collar && !group.origin(inventory.owner().getBlockPos())
+            .equals(collar.getBlockPos().relative(side))) return;
         var face = side.getOpposite();
         var resource = PipeResource.find(group.type().id());
         if (group.mode(face) == IoMode.DISABLED || resource == null) return;

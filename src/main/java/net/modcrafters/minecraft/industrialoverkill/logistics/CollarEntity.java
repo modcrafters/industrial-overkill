@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -128,8 +130,21 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
         return priorities.getOrDefault(side, 0);
     }
 
-    boolean ownsConfiguration(Direction side, AutomationInventory inventory) {
+    // A user-disabled face can still be reconfigured. An XML-excluded face cannot.
+    static List<ResourceGroup<?>> groups(MachinePorts.Access access, Direction side) {
+        return access.groups().stream().filter(group -> group.available()
+            && group.sides().faceAvailable(RelativeFace.of(group.world(RelativeFace.FRONT), side.getOpposite()))).toList();
+    }
+
+    private List<ResourceGroup<?>> groups(Direction side, AutomationInventory inventory) {
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        return access == null ? inventory.groups() : groups(access, side);
+    }
+
+    boolean ownsConfiguration(Direction side, AutomationInventory inventory, List<ResourceGroup<?>> expected) {
         if (inventory.owner() == this) return local.get(side) == inventory;
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        if (access != null) return access.inventory() == inventory && groups(access, side).equals(expected);
         return level.getBlockEntity(worldPosition.relative(side)) instanceof ScreenHost host
             && host.screenAutomation() == inventory;
     }
@@ -149,8 +164,8 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
             if (inventory == null) continue;
             var target = level.getBlockEntity(pos);
             boolean shared = inventory.owner() != this;
-            boolean addons = !shared || !(target instanceof ScreenHost host) || host.screenAutomationAddons();
-            endpoints.put(direction, new CollarMenu.Endpoint(target, inventory, inventory.groups(), shared, addons));
+            boolean addons = !shared || !(inventory.owner() instanceof ScreenHost host) || host.screenAutomationAddons();
+            endpoints.put(direction, new CollarMenu.Endpoint(target, inventory, groups(direction, inventory), shared, addons));
         }
         return endpoints;
     }
@@ -167,7 +182,7 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
 
     void syncConnector(Direction side, AutomationInventory inventory) {
         var state = getBlockState();
-        boolean visible = inventory.groups().stream().anyMatch(group -> group.mode(side.getOpposite()) != IoMode.DISABLED);
+        boolean visible = groups(side, inventory).stream().anyMatch(group -> group.mode(side.getOpposite()) != IoMode.DISABLED);
         var next = LogisticsPipeBlock.visible(state, side, visible);
         if (next != state) level.setBlock(worldPosition, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
@@ -189,6 +204,9 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
     }
 
     IoMode energyMode(Direction side) {
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        if (access != null) return groups(access, side).stream().filter(group -> group.type() == ResourceType.ENERGY)
+            .map(group -> group.mode(side.getOpposite())).findFirst().orElse(IoMode.DISABLED);
         // Machine capabilities enforce their own sided limits. Local collars supply the extra user restriction.
         var inventory = local.get(side);
         if (inventory != null && inventory.index("energy") >= 0)
@@ -210,6 +228,12 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
             return null;
         var pos = worldPosition.relative(side);
         if (!level.hasChunkAt(pos)) return null;
+        var access = MachinePorts.at(level, pos);
+        if (access != null) {
+            if (groups(access, side).isEmpty()) return null;
+            if (commit) dropLocal(side);
+            return access.inventory();
+        }
         if (level.getBlockEntity(pos) instanceof ScreenHost host) {
             var shared = host.screenAutomation();
             if (shared != null && !shared.groups().isEmpty()) {
