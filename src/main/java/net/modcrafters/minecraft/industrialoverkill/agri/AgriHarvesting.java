@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.agri;
 
+import zone.moddev.mc.lib.machine.neoforge.HarvestHandler;
 import zone.moddev.mc.lib.machine.neoforge.MachineActor;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -40,7 +41,16 @@ final class AgriHarvesting {
         var state = level.getBlockState(base);
         if (state.isAir()) return null;
         var handler = level.getCapability(AgriHarvestHandler.CAPABILITY, base, null);
-        if (handler == null && state.is(BUSHES)) handler = AgriHarvesting::pickBush;
+        // Existing mod-specific handlers win, including a deliberate refusal to harvest.
+        if (handler == null) {
+            var shared = level.getCapability(HarvestHandler.CAPABILITY, base, null);
+            if (shared != null) {
+                handler = (world, pos, crop) -> {
+                    var plan = shared.inspect(world, pos, crop);
+                    return plan == null ? null : new Harvest(plan.target(), plan.replacement(), plan.drops()::roll);
+                };
+            } else if (state.is(BUSHES)) handler = AgriHarvesting::pickBush;
+        }
         if (handler != null) {
             var harvest = handler.inspect(level, base, state);
             if (harvest == null) return null;
