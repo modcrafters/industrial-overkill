@@ -1,7 +1,5 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
-import zone.moddev.mc.lib.api.automation.LinkedWirelessGrid;
-
 import java.util.List;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
@@ -39,7 +37,7 @@ public final class ReceiverEntity extends AntennaEntity {
             return receiver.setConnection(Direction.from3DDataValue(face), (request & CONNECT) != 0, context.player());
         });
     private final NonNullList<ItemStack> extra = NonNullList.withSize(5, ItemStack.EMPTY);
-    private final LinkedWirelessGrid.Link link = new LinkedWirelessGrid.Link();
+    private final WirelessGrid.Link link = new WirelessGrid.Link();
     private int faces, available, nextSide;
 
     ReceiverEntity(BlockPos pos, BlockState state) {

@@ -1,29 +1,83 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
+import java.util.stream.Collectors;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.energy.IEnergyStorage;
-import zone.moddev.mc.lib.api.automation.LinkedWirelessGrid;
+import zone.moddev.mc.lib.api.automation.AreaEffect;
+import zone.moddev.mc.lib.api.automation.EnergyTransfers;
 
-/** Industrial Overkill supplies channel identity, tier bounds and overlay telemetry. */
+/** Each receiver prefers its previous in-range transmitter on the same channel. */
 final class WirelessGrid {
+    private static final AreaEffect<DyeColor, Supply> POWER = new AreaEffect<>();
+
     private WirelessGrid() {}
 
-    private record Channel(DyeColor colour) {}
+    static final class Link {
+        BlockPos source;
+        int received;
+        long totalReceived;
+    }
+
+    private record Supply(int rate, IntUnaryOperator extract, IntConsumer refund, List<Sink> targets) {}
+    private record Sink(BlockPos pos, int rate, IEnergyStorage storage, Link link, BooleanSupplier active) {}
 
     static void emit(BlockEntity host, DyeColor colour, WirelessTier tier, IntUnaryOperator extract, IntConsumer refund, BooleanSupplier valid) {
-        LinkedWirelessGrid.emit(host, new Channel(colour), tier.rate, tier.range,
-            WirelessPower.workBounds(host.getBlockPos(), tier.range), receivers -> {
-                if (host instanceof TransmitterState.Source source) source.transmitter().updateReceivers(receivers);
-            }, extract, refund, valid);
+        POWER.source(host, colour, WirelessPower.workBounds(host.getBlockPos(), tier.range),
+            new Supply(tier.rate, extract, refund, new ArrayList<>()), valid, WirelessGrid::dispatch);
     }
 
     static void receive(BlockEntity host, DyeColor colour, WirelessTier tier, IEnergyStorage storage,
-                        LinkedWirelessGrid.Link link, BooleanSupplier valid) {
-        LinkedWirelessGrid.receive(host, new Channel(colour), tier.rate, storage, link, valid);
+                        Link link, BooleanSupplier valid) {
+        var previous = link.source;
+        link.source = null;
+        link.received = 0;
+        POWER.target(host, colour, valid, (sources, active) -> {
+            var source = select(host, previous, sources);
+            if (source == null) return;
+            link.source = source.host().getBlockPos();
+            source.value().targets.add(new Sink(host.getBlockPos(), tier.rate, storage, link, active));
+        });
+    }
+
+    private static AreaEffect.Source<Supply> select(BlockEntity host, BlockPos previous, List<AreaEffect.Source<Supply>> sources) {
+        AreaEffect.Source<Supply> nearest = null;
+        double best = Double.POSITIVE_INFINITY;
+        for (var source : sources) {
+            if (source.host() == host) continue;
+            var pos = source.host().getBlockPos();
+            if (pos.equals(previous)) return source;
+            double distance = host.getBlockPos().distSqr(pos);
+            if (distance < best || distance == best && (nearest == null || pos.compareTo(nearest.host().getBlockPos()) < 0)) {
+                nearest = source;
+                best = distance;
+            }
+        }
+        return nearest;
+    }
+
+    private static void dispatch(AreaEffect.Source<Supply> source) {
+        var supply = source.value();
+        if (source.host() instanceof TransmitterState.Source transmitter) {
+            transmitter.transmitter().updateReceivers(supply.targets.stream().map(Sink::pos).collect(Collectors.toUnmodifiableSet()));
+        }
+        int size = supply.targets.size();
+        int budget = supply.rate;
+        long tick = source.host().getLevel().getGameTime();
+        for (int i = 0; i < size && budget > 0; i++) {
+            var sink = supply.targets.get(Math.floorMod(tick + i, size));
+            int delivered = EnergyTransfers.transfer(Math.min(budget, sink.rate), sink.storage, supply.extract, supply.refund,
+                () -> source.active().getAsBoolean() && sink.active.getAsBoolean());
+            sink.link.received = delivered;
+            sink.link.totalReceived += delivered;
+            budget -= delivered;
+        }
     }
 }

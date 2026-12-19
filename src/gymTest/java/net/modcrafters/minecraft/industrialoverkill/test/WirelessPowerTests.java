@@ -234,6 +234,39 @@ public final class WirelessPowerTests {
     }
 
     @GameTest(template = "gym_empty")
+    public static void receiverKeepsItsLinkUntilTheTransmitterChangesChannel(GameTestHelper h) {
+        var level = h.getLevel();
+        var firstPos = h.absolutePos(new BlockPos(1, 2, 1));
+        var closerPos = h.absolutePos(new BlockPos(3, 2, 1));
+        var target = h.absolutePos(new BlockPos(4, 2, 1));
+        for (var pos : java.util.List.of(firstPos, closerPos)) {
+            level.setBlockAndUpdate(pos.below(), Blocks.IRON_BLOCK.defaultBlockState());
+            level.setBlockAndUpdate(pos, WirelessPower.EMITTER.get().defaultBlockState());
+        }
+        var first = (EmitterEntity) level.getBlockEntity(firstPos);
+        var closer = (EmitterEntity) level.getBlockEntity(closerPos);
+        first.tune(DyeColor.LIME);
+        closer.tune(DyeColor.PINK);
+        level.setBlockAndUpdate(target, WirelessPower.RECEIVER.get().defaultBlockState());
+        ((ReceiverEntity) level.getBlockEntity(target)).tune(DyeColor.LIME);
+        h.runAfterDelay(2, () -> {
+            require(first.linkedReceivers().contains(target) && !closer.linkedReceivers().contains(target),
+                "A closer transmitter on another channel is ignored");
+            closer.tune(DyeColor.LIME);
+            h.runAfterDelay(2, () -> {
+                require(first.linkedReceivers().contains(target) && !closer.linkedReceivers().contains(target),
+                    "A valid link survives a closer transmitter coming online");
+                first.tune(DyeColor.PINK);
+                h.runAfterDelay(2, () -> {
+                    require(!first.linkedReceivers().contains(target) && closer.linkedReceivers().contains(target),
+                        "Retuning the selected transmitter moves the link and updates both overlays");
+                    h.succeed();
+                });
+            });
+        });
+    }
+
+    @GameTest(template = "gym_empty")
     public static void mixedTierLinkUsesEmitterRangeAndReceiverRate(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(2, 2, 2));

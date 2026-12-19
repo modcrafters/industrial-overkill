@@ -1,7 +1,5 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
-import zone.moddev.mc.lib.api.automation.LinkedWirelessGrid;
-
 import com.mojang.serialization.Codec;
 import java.util.HashMap;
 import java.util.Map;
@@ -114,9 +112,9 @@ public final class WirelessPower {
             new ReceiverUpgrade(definition.id(), (DefinedMachineEntity) host));
     }
 
-    private record ReceiverUpgrade(String key, DefinedMachineEntity machine, LinkedWirelessGrid.Link link) implements MachineFeature<Unit> {
+    private record ReceiverUpgrade(String key, DefinedMachineEntity machine, WirelessGrid.Link link) implements MachineFeature<Unit> {
         ReceiverUpgrade(String key, DefinedMachineEntity machine) {
-            this(key, machine, new LinkedWirelessGrid.Link());
+            this(key, machine, new WirelessGrid.Link());
             var legacy = machine.items.inventory("wireless");
             legacy.restrict(stack -> false, 0);
             WirelessUpgrades.limitRadio(machine.items.inventory("upgrades"), false, legacy);
