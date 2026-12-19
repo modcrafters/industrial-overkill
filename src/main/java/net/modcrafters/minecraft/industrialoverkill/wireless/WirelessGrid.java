@@ -1,6 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
 import java.util.function.IntUnaryOperator;
 
 import net.minecraft.world.item.DyeColor;
@@ -14,11 +15,11 @@ final class WirelessGrid {
 
     private record Channel(DyeColor colour) {}
 
-    static void emit(BlockEntity host, DyeColor colour, WirelessTier tier, IntUnaryOperator extract, BooleanSupplier valid) {
+    static void emit(BlockEntity host, DyeColor colour, WirelessTier tier, IntUnaryOperator extract, IntConsumer refund, BooleanSupplier valid) {
         LinkedWirelessGrid.emit(host, new Channel(colour), tier.rate, tier.range,
             WirelessPower.workBounds(host.getBlockPos(), tier.range), receivers -> {
                 if (host instanceof TransmitterState.Source source) source.transmitter().updateReceivers(receivers);
-            }, extract, valid);
+            }, extract, refund, valid);
     }
 
     static void receive(BlockEntity host, DyeColor colour, WirelessTier tier, IEnergyStorage storage,

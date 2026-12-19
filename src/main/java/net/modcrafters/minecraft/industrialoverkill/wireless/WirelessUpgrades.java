@@ -2,7 +2,6 @@ package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
@@ -10,6 +9,7 @@ import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.Role;
 import zone.moddev.mc.lib.gui.runtime.ScreenHost;
+import zone.moddev.mc.lib.machine.neoforge.BaseMachine;
 
 public final class WirelessUpgrades {
     private WirelessUpgrades() {}
@@ -70,13 +70,16 @@ public final class WirelessUpgrades {
         return true;
     }
 
-    public static void transmit(BlockEntity host, ItemStorage slots, EnergyBuffer energy) {
+    public static void transmit(BaseMachine host, ItemStorage slots, EnergyBuffer energy) {
         int slot = radioSlot(slots);
         if (slot < 0) return;
         var radio = slots.getStackInSlot(slot);
         var transfer = WirelessPower.radio(radio);
         if (transfer == null || transfer.direction() != IoMode.OUTPUT) return;
         WirelessGrid.emit(host, WirelessPower.channel(radio), WirelessPower.tier(transfer), amount -> energy.extractEnergy(amount, false),
-            () -> slots.getStackInSlot(slot) == radio);
+            rejected -> {
+                long pending = rejected - energy.refundExtraction(rejected);
+                if (pending > 0) host.screenAutomation().refund(energy, pending);
+            }, () -> slots.getStackInSlot(slot) == radio);
     }
 }
