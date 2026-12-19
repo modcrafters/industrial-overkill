@@ -76,10 +76,7 @@ public final class WirelessUpgrades {
         var radio = slots.getStackInSlot(slot);
         var transfer = WirelessPower.radio(radio);
         if (transfer == null || transfer.direction() != IoMode.OUTPUT) return;
-        WirelessGrid.emit(host, WirelessPower.channel(radio), WirelessPower.tier(transfer), amount -> energy.extractEnergy(amount, false),
-            rejected -> {
-                long pending = rejected - energy.refundExtraction(rejected);
-                if (pending > 0) host.screenAutomation().refund(energy, pending);
-            }, () -> slots.getStackInSlot(slot) == radio);
+        WirelessGrid.emit(host, WirelessPower.channel(radio), WirelessPower.tier(transfer), energy,
+            pending -> host.screenAutomation().refund(energy, pending), delivered -> {}, () -> slots.getStackInSlot(slot) == radio);
     }
 }

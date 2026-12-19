@@ -40,18 +40,12 @@ public final class EmitterEntity extends AntennaEntity implements TransmitterSta
                 buffer.insert(source.extractEnergy(space, false), false);
         }
         var color = channel();
-        WirelessGrid.emit(this, color, tier, wanted -> {
-            int power = (int) buffer.extract(wanted, false);
-            if (power > 0) {
-                sent += power;
-                totalSent += power;
-                setChanged();
-            }
-            return power;
-        }, rejected -> {
-            pendingRefund += rejected - buffer.refundExtraction(rejected);
-            sent -= rejected;
-            totalSent -= rejected;
+        WirelessGrid.emit(this, color, tier, buffer, pending -> {
+            pendingRefund += pending;
+            setChanged();
+        }, delivered -> {
+            sent += delivered;
+            totalSent += delivered;
             setChanged();
         }, () -> channel() == color && !redstone.paused());
     }
