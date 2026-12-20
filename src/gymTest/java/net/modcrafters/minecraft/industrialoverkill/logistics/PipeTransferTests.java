@@ -246,6 +246,43 @@ public final class PipeTransferTests {
     }
 
     @GameTest(template = "gym_empty")
+    public static void colourOnlyAttachmentsDoNotOverrideRoutingGuards(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos, BuiltInRegistries.BLOCK.get(PIPE).defaultBlockState());
+        level.setBlockAndUpdate(pos.west(), Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+        var collar = (CollarEntity) level.getBlockEntity(pos);
+        var source = collar.configuration(Direction.WEST).slots();
+        var fallback = collar.configuration(Direction.EAST).slots();
+        source.setStackInSlot(0, module(BasicTransferModules.ITEM_PUSHER));
+        source.setStackInSlot(AutomationInventory.filterSlot(0, 0), colour(h, DyeColor.BLACK, ItemStack.EMPTY));
+        fallback.setStackInSlot(0, module(BasicTransferModules.ITEM_PUSHER));
+        var from = (BarrelBlockEntity) level.getBlockEntity(pos.west());
+        from.setItem(0, new ItemStack(Items.COBBLESTONE));
+        var network = new PipeNetwork();
+        network.offer(pos);
+        network.dispatch(level);
+        h.assertTrue(network.shipmentCount() == 0 && !from.isEmpty(),
+            "Apply Colour alone cannot start a loop between two bidirectional pushers");
+
+        fallback.setStackInSlot(0, module(BasicTransferModules.ITEM_PULLER));
+        level.setBlockAndUpdate(pos.north(), Blocks.BARREL.defaultBlockState());
+        var primary = collar.configuration(Direction.NORTH).slots();
+        primary.setStackInSlot(0, module(BasicTransferModules.ITEM_PULLER));
+        primary.setStackInSlot(AutomationInventory.filterSlot(0, 0), colour(h, DyeColor.GREEN, ItemStack.EMPTY));
+        source.setStackInSlot(1, module(BasicTransferModules.ITEM_PUSHER));
+        source.setStackInSlot(AutomationInventory.filterSlot(0, 1),
+            colour(h, DyeColor.GREEN, new ItemStack(Items.COBBLESTONE)));
+        network.offer(pos);
+        network.dispatch(level);
+        network.advance(level);
+        h.assertTrue(((BarrelBlockEntity) level.getBlockEntity(pos.north())).countItem(Items.COBBLESTONE) == 1,
+            "A specific filter takes priority over an earlier colour-only pusher");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
     public static void transitNodeRecoversPooledFluids(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(3, 2, 3));

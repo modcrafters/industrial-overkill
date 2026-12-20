@@ -66,6 +66,10 @@ public final class PipeModule {
         event.registerItem(CHANNEL, (s, c) -> item.colour(s), item);
     }
 
+    static boolean filtersCargo(ItemStack attachment) {
+        return !attachment.isEmpty() && !(attachment.getItem() instanceof ApplyColour);
+    }
+
     static DyeColor channel(AutomationInventory inventory, int group, int column, boolean input) {
         if (column >= 0) {
             var filter = inventory.filter(group, column);

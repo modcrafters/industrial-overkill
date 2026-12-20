@@ -37,7 +37,7 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
 
     // The installed column identifies a module even when several faces share a machine group.
     record Module(AutomationInventory inventory, int group, int column, DyeColor channel, int batch) {
-        boolean filtered() { return !inventory.filter(group, column).isEmpty(); }
+        boolean filtered() { return PipeModule.filtersCargo(inventory.filter(group, column)); }
 
         boolean accepts(ServerLevel level, Object value) {
             var filter = inventory.filter(group, column);
