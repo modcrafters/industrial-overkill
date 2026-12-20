@@ -477,6 +477,35 @@ public final class PipeTransferTests {
         h.succeed();
     }
 
+    @GameTest(template = "gym_empty")
+    public static void plainCollarPusherSuppliesFilteredMachinePuller(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos, BuiltInRegistries.BLOCK.get(PIPE).defaultBlockState());
+        level.setBlockAndUpdate(pos.west(), Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), OmnivorousGenerator.BLOCK.get().defaultBlockState());
+        var barrel = (BarrelBlockEntity) level.getBlockEntity(pos.west());
+        barrel.setItem(0, new ItemStack(Items.CHARCOAL, 8));
+        barrel.setItem(1, new ItemStack(Items.COAL, 8));
+        var collar = (CollarEntity) level.getBlockEntity(pos);
+        collar.configuration(Direction.WEST).slots().setStackInSlot(0, module(BasicTransferModules.ITEM_PUSHER));
+        var machine = collar.configuration(Direction.EAST);
+        int group = machine.index("fuel");
+        machine.slots().setStackInSlot(AutomationInventory.addonSlot(group, 0), module(BasicTransferModules.ITEM_PULLER));
+        machine.slots().setStackInSlot(AutomationInventory.filterSlot(group, 0), filter(h, "item", new ItemStack(Items.COAL)));
+        var network = new PipeNetwork();
+        network.offer(pos);
+        network.dispatch(level);
+        h.assertTrue(network.shipmentCount() == 1 && barrel.countItem(Items.COAL) == 4
+            && barrel.countItem(Items.CHARCOAL) == 8, "The active sender launches one matching batch");
+        network.advance(level);
+        var ports = new java.util.ArrayList<PipePort>();
+        PipePort.resolve(level, collar, Direction.EAST, machine, group, ports);
+        h.assertTrue(network.receive(level, ports.getFirst(), 4, false) != null && network.shipmentCount() == 0,
+            "The machine can collect its filtered delivery");
+        h.succeed();
+    }
+
     static void inputModulePullsIntoOnlyTheSelectedMachineGroup(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(3, 2, 3));

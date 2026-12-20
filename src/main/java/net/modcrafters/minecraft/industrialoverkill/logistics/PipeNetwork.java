@@ -163,11 +163,13 @@ final class PipeNetwork extends SavedData {
             }
         }
         for (var source : candidates) {
-            if (source.machine() || order == RouteOrder.FILTERED_PULL || source.pusher() == null
+            // Machine pullers only request from passive sources. Their active sender must launch here.
+            if (source.machine() || source.pusher() == null
                 || source.filteredOutput() != (order == RouteOrder.FILTERED_PUSH)
                 || !source.mode().canExtract() || used.contains(source.pusher())) continue;
             var paths = routes.from(source.address().pipe());
             for (var target : paths.neighbors) {
+                if (order == RouteOrder.FILTERED_PULL && !target.machine()) continue;
                 if (RouteOrder.of(source, target) == order
                     && launch(level, source, target, paths, false, used, reserved)) break;
             }
