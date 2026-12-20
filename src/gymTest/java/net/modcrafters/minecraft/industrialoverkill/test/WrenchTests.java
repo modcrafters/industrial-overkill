@@ -10,6 +10,7 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
@@ -129,6 +130,7 @@ public final class WrenchTests {
         click(h, player, second, true);
         h.assertTrue(MMDWrenchItem.mode(wrench) == Mode.PICKUP, "Mode wraps to pickup");
         target.screenItems().insertItem(0, new ItemStack(Items.POTATO), false);
+        target.screenItems().setStackInSlot(1, new ItemStack(Items.BUCKET));
         target.screenFluids().fill(new FluidStack(Fluids.LAVA, 100), FluidAction.EXECUTE);
         var automation = target.screenAutomation();
         int slot = AutomationInventory.addonSlot(automation.index("fuel"), 0);
@@ -137,7 +139,12 @@ public final class WrenchTests {
         target.serverTick();
         var facing = target.facing();
         h.assertTrue(target.getProgress() == 1584, "One tick of a catalysed burn");
+        var retained = level.getCapability(Capabilities.ItemHandler.BLOCK, second, null);
+        h.assertTrue(retained != null && retained.extractItem(1, 1, true).is(Items.BUCKET),
+            "The unsided handler can access the unreserved output before pickup");
         click(h, player, second, false);
+        h.assertTrue(retained.extractItem(1, 1, false).isEmpty(),
+            "A retained handler cannot extract a second copy from the packaged generator");
         var packageItem = BuiltInRegistries.ITEM.get(MachineContent.PACKAGE);
         var bag = player.getInventory();
         h.assertTrue(level.isEmptyBlock(second) && bag.countItem(packageItem) == 1
@@ -160,6 +167,8 @@ public final class WrenchTests {
         var restored = (GeneratorEntity) level.getBlockEntity(destination);
         h.assertTrue(restored.facing() == facing && restored.energy.stored() == 16 && restored.getProgress() == 1584
             && restored.screenItems().getStackInSlot(0).is(Items.POTATO)
+            && restored.screenItems().getStackInSlot(1).is(Items.BUCKET)
+            && restored.screenItems().getStackInSlot(1).getCount() == 1
             && restored.screenFluids().getFluidInTank(0).getAmount() == 100
             && restored.screenAutomation().slots().getStackInSlot(slot).is(filter)
             && restored.screenAutomation().group(automation.index("fuel")).sides().get(RelativeFace.LEFT) == IoMode.DISABLED,
