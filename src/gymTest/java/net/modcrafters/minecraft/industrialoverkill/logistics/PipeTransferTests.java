@@ -506,6 +506,36 @@ public final class PipeTransferTests {
         h.succeed();
     }
 
+    @GameTest(template = "gym_empty")
+    public static void onlyTheAddressedFaceWaitsForAPendingDelivery(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos, OmnivorousGenerator.BLOCK.get().defaultBlockState());
+        var machine = ((GeneratorEntity) level.getBlockEntity(pos)).screenAutomation();
+        int group = machine.index("fuel");
+        machine.slots().setStackInSlot(AutomationInventory.addonSlot(group, 0), module(BasicTransferModules.ITEM_PULLER));
+        var ports = new java.util.ArrayList<PipePort>();
+        for (var side : List.of(Direction.WEST, Direction.EAST)) {
+            var pipe = pos.relative(side);
+            level.setBlockAndUpdate(pipe, Block.updateFromNeighbourShapes(BuiltInRegistries.BLOCK.get(PIPE)
+                .defaultBlockState(), level, pipe));
+            level.setBlockAndUpdate(pipe.relative(side), Blocks.BARREL.defaultBlockState());
+            ((BarrelBlockEntity) level.getBlockEntity(pipe.relative(side))).setItem(0, new ItemStack(Items.COAL, 4));
+            PipePort.resolve(level, (CollarEntity) level.getBlockEntity(pipe), side.getOpposite(), machine, group, ports);
+        }
+        var network = new PipeNetwork();
+        var first = ports.getFirst();
+        var second = ports.getLast();
+        h.assertTrue(ports.size() == 2 && network.request(level, second, 4) && network.request(level, second, 4)
+            && !network.request(level, first, 4) && network.shipmentCount() == 1,
+            "The other face neither acknowledges nor duplicates an in-flight batch");
+        network.advance(level);
+        h.assertTrue(!network.request(level, first, 4) && network.receive(level, first, 4, false) == null
+            && network.receive(level, second, 4, false) != null && network.shipmentCount() == 0,
+            "Polling continues until the puller reaches the face with the delivery");
+        h.succeed();
+    }
+
     static void inputModulePullsIntoOnlyTheSelectedMachineGroup(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(3, 2, 3));

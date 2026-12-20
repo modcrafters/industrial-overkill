@@ -273,7 +273,9 @@ final class PipeNetwork extends SavedData {
         routing = true;
         try {
             var reserved = outstanding(level);
-            if (reserved.pending(target) != null) return true;
+            // Capacity is shared across faces, but only the addressed puller should wait here.
+            if (reserved.pending(target) != null)
+                return shipments.stream().anyMatch(shipment -> shipment.matches(level, target));
             var paths = endpoints(level, target.address().pipe());
             for (var source : paths.neighbors) {
                 // An active sender already has its own schedule and must not be run a second time.
@@ -290,8 +292,7 @@ final class PipeNetwork extends SavedData {
         if (limit <= 0 || !target.buffered()) return null;
         for (var it = shipments.iterator(); it.hasNext();) {
             var shipment = it.next();
-            if (!shipment.arrived || !target.address().equals(shipment.destination)
-                || shipment.channel != target.inputChannel() || !shipment.cargo.accepted(level, target)) continue;
+            if (!shipment.arrived || !shipment.matches(level, target)) continue;
             var result = shipment.cargo.copy();
             result.remaining(Math.min(result.amount(), limit));
             if (!simulate) {
@@ -451,6 +452,10 @@ final class PipeNetwork extends SavedData {
         boolean arrived;
 
         Shipment(int id, PipeCargo<?, ?> cargo) { this.id = id; this.cargo = cargo; }
+
+        boolean matches(ServerLevel level, PipePort target) {
+            return target.address().equals(destination) && channel == target.inputChannel() && cargo.accepted(level, target);
+        }
         BlockPos pos() { return path.getFirst(); }
 
         void route(ServerLevel level, Deque<BlockPos> path, PipePort port, BlockPos from) {
