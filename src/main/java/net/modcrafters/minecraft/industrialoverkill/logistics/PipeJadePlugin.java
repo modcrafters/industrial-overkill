@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.gui.runtime.MachineJadePlugin;
+
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -40,11 +42,13 @@ public final class PipeJadePlugin implements IWailaPlugin {
             var traffic = PipeNetwork.in(level).traffic(collar.getBlockPos());
             var node = new CompoundTag();
             node.putInt("moving", traffic.moving());
+            node.putInt("other", traffic.otherFields());
             node.putLong("items", traffic.stuckItems());
             node.putLong("fluid", traffic.stuckFluid());
             for (var side : Direction.values()) {
                 if (collar.priority(side) != 0) node.putInt(side.getSerializedName(), collar.priority(side));
             }
+            MachineJadePlugin.writeStats(collar, level, node);
             data.put(ID.toString(), node);
         }
 
@@ -65,9 +69,12 @@ public final class PipeJadePlugin implements IWailaPlugin {
             long items = node.getLong("items"), fluid = node.getLong("fluid");
             if (items > 0) tooltip.add(Component.translatable("io.jade.pipe.items", items));
             if (fluid > 0) tooltip.add(Component.translatable("io.jade.pipe.fluid", fluid));
-            if (accessor.showDetails() && (items > 0 || fluid > 0)) tooltip.add(Component.translatable("io.pipe.recover"));
+            int other = node.getInt("other");
+            if (other > 0) tooltip.add(Component.translatable("io.jade.pipe.other", other));
+            if (accessor.showDetails() && (items > 0 || fluid > 0 || other > 0)) tooltip.add(Component.translatable("io.pipe.recover"));
             if (accessor.showDetails() && connection == LogisticsPipeBlock.Connection.BLOCKED)
                 tooltip.add(Component.translatable("io.collar.blocked"));
+            MachineJadePlugin.appendStats(tooltip, accessor, node);
         }
     }
 }

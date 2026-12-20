@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.arborist;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineDataMaps;
 import java.util.Map;
 import java.util.List;
 import java.util.HashMap;
@@ -60,10 +61,11 @@ public final class TreeProducts {
             Codec.intRange(1, Integer.MAX_VALUE).fieldOf("cooldown_ticks").forGetter(Sap::cooldown)).apply(i, Sap::new));
     }
 
-    public static final DataMapType<Block, Fruit> FRUIT = DataMapType.builder(
-        FarmSupplies.id("arborist_fruit"), Registries.BLOCK, Fruit.CODEC).build();
-    public static final DataMapType<Block, Sap> SAP = DataMapType.builder(
-        FarmSupplies.id("arborist_sap"), Registries.BLOCK, Sap.CODEC).build();
+    private static final MachineDataMaps MAPS = new MachineDataMaps();
+    public static final DataMapType<Block, Fruit> FRUIT = MAPS.define(
+        FarmSupplies.id("arborist_fruit"), Registries.BLOCK, Fruit.CODEC, MachineDataMaps.Sync.SERVER_ONLY);
+    public static final DataMapType<Block, Sap> SAP = MAPS.define(
+        FarmSupplies.id("arborist_sap"), Registries.BLOCK, Sap.CODEC, MachineDataMaps.Sync.SERVER_ONLY);
 
     record Timber(HolderSet<Block> logs, HolderSet<Block> leaves, boolean wideTrunk, boolean needsLeaves) {
         static final Codec<Timber> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -73,13 +75,11 @@ public final class TreeProducts {
             Codec.BOOL.optionalFieldOf("requires_leaves", false).forGetter(Timber::needsLeaves)).apply(i, Timber::new));
     }
 
-    private static final DataMapType<Block, Timber> TREES = DataMapType.builder(
-        FarmSupplies.id("arborist_trees"), Registries.BLOCK, Timber.CODEC).synced(Timber.CODEC, false).build();
+    private static final DataMapType<Block, Timber> TREES = MAPS.define(
+        FarmSupplies.id("arborist_trees"), Registries.BLOCK, Timber.CODEC, MachineDataMaps.Sync.OPTIONAL);
     private record Index(Map<Block, List<OrchardTree>> logs, Map<ResourceLocation, OrchardTree> saplings) {}
-    private static volatile Index trees = new Index(Map.of(), Map.of());
-
-    public static void reload(DataMapsUpdatedEvent event) {
-        event.ifRegistry(Registries.BLOCK, registry -> {
+    private static final MachineDataMaps.Index<Block, Index> TREES_INDEX = new MachineDataMaps.Index<>(
+        Registries.BLOCK, new Index(Map.of(), Map.of()), registry -> {
             var byLog = new HashMap<Block, List<OrchardTree>>();
             var bySapling = new HashMap<ResourceLocation, OrchardTree>();
             registry.getDataMap(TREES).forEach((key, timber) -> {
@@ -88,17 +88,20 @@ public final class TreeProducts {
                 for (var log : timber.logs()) byLog.computeIfAbsent(log.value(), unused -> new ArrayList<>()).add(tree);
             });
             byLog.replaceAll((log, kinds) -> kinds.stream().sorted(Comparator.comparing(OrchardTree::id)).toList());
-            trees = new Index(Map.copyOf(byLog), Map.copyOf(bySapling));
+            return new Index(Map.copyOf(byLog), Map.copyOf(bySapling));
         });
+
+    public static void reload(DataMapsUpdatedEvent event) {
+        TREES_INDEX.reload(event);
     }
 
-    static List<OrchardTree> forLog(BlockState state) { return trees.logs.getOrDefault(state.getBlock(), List.of()); }
-    static OrchardTree forSapling(ResourceLocation id) { return trees.saplings.get(id); }
+    static List<OrchardTree> forLog(BlockState state) { return TREES_INDEX.get().logs.getOrDefault(state.getBlock(), List.of()); }
+    static OrchardTree forSapling(ResourceLocation id) { return TREES_INDEX.get().saplings.get(id); }
 
     static OrchardTree forDecayingLeaf(BlockState state) {
         if (state.getOptionalValue(LeavesBlock.DISTANCE).orElse(0) != LeavesBlock.DECAY_DISTANCE
             || state.getOptionalValue(LeavesBlock.PERSISTENT).orElse(true)) return null;
-        return trees.saplings.values().stream().filter(tree -> tree.canopy(state))
+        return TREES_INDEX.get().saplings.values().stream().filter(tree -> tree.canopy(state))
             .min(Comparator.comparing(OrchardTree::id)).orElse(null);
     }
 
@@ -108,8 +111,6 @@ public final class TreeProducts {
     }
 
     public static void register(RegisterDataMapTypesEvent event) {
-        event.register(FRUIT);
-        event.register(SAP);
-        event.register(TREES);
+        MAPS.register(event);
     }
 }

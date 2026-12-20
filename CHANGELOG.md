@@ -2,9 +2,15 @@
 
 ## [Unreleased]
 
-For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.0.4.121012+Neo`. JEI is optional.
+For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.1.0.121012+Neo`. JEI is optional.
 
 ### New since v0.0.1-alpha
+
+- **Filters and transfer modules.** MMDLib now supplies the basic item and fluid filters, pushers and pullers. Install a filter in the top row to control an entire inventory or tank group, or attach it below a module to filter only that module. Use the settings button to edit samples and switch between whitelist and blacklist.
+
+- **Pipe channels.** Use Apply Colour or a Tier 1 Overkill item or fluid filter to route cargo on one of 16 channels. Black is the default for basic modules and external machines. The containment field shows the channel in transit. Pipes also accept items and fluids pushed directly by other mods.
+
+- **Moving machines.** Use the MMD Wrench to rotate machines, copy side and redstone settings, or pack eligible machines with their contents and progress intact. Placement checks for space around the machine, including the Agri-Brain landing dock and Ranch Controller antenna mount.
 
 - **Basic Logistics Pipes.** Watch packages travel one block per second. Basic pullers and pushers move up to four items or 250 mB per second, with separate filters for each direction. Open any pipe to configure connections, set priorities or recover stranded cargo. Stuck packages get first claim on compatible requests and travel whole, even if a destination can only accept part of the delivery. Seal a face with a Pipe Blocker to keep neighboring networks separate. Use redstone dust on a pipe or craft it with the pipe to add energy transfer. Connected upgraded pipes share 256 FE/t. Optional Jade integration shows connection, cargo and power status.
 

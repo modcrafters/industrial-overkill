@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.FaceConfigRenderer;
+
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.ChatFormatting;
@@ -28,7 +30,7 @@ final class ReceiverPorts implements WidgetInstance {
     private static final Rect GRID_ORIGIN = AutomationLayout.face(RelativeFace.LEFT.ordinal());
     private static final int GRID_TOP = AutomationLayout.face(RelativeFace.TOP.ordinal()).y();
     private final WidgetAccess access;
-    private final FaceTile faces = new FaceTile();
+    private final FaceConfigRenderer faces = new FaceConfigRenderer();
     private int cursor = -1;
     private boolean keyboardFocus;
 

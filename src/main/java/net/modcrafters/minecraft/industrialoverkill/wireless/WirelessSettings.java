@@ -1,7 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import java.util.List;
-import net.modcrafters.minecraft.industrialoverkill.upgrade.ConditionalUpgradeSettings;
+import zone.moddev.mc.lib.gui.model.containers.UpgradeSection;
 import javax.xml.namespace.QName;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
@@ -14,7 +14,7 @@ import zone.moddev.mc.lib.gui.sync.ElementStateView;
 import zone.moddev.mc.lib.gui.sync.ElementSync;
 
 /** Collapses the channel controls when the machine has no radio installed. */
-public final class WirelessSettings extends ConditionalUpgradeSettings {
+public final class WirelessSettings extends UpgradeSection {
     public static final ElementSync<Integer> CHANNEL = ElementSync.field(FarmSupplies.id("upgrade_channel"),
         ByteBufCodecs.VAR_INT.cast(), 5, element -> -1)
         .sample(source -> WirelessUpgrades.channelId((ScreenHost) source.machine()))

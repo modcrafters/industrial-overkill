@@ -7,36 +7,60 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 
 /** A short-lived visual sample. Ownership and routing never leave the server. */
-public record PipeMotion(int id, BlockPos start, BlockPos pipe, BlockPos end, ItemStack item, FluidStack fluid,
-                         boolean last, int duration) implements CustomPacketPayload {
+public record PipeMotion(int id, BlockPos start, BlockPos pipe, BlockPos end, Sample<?> sample,
+                         DyeColor channel, boolean last, int duration) implements CustomPacketPayload {
+    public record Sample<S>(PipeResource<?, S> resource, S value) {
+        private void write(RegistryFriendlyByteBuf buf) {
+            buf.writeResourceLocation(resource.type().id());
+            resource.transport().streamCodec().encode(buf, value);
+        }
+
+        private static <S> Sample<S> read(RegistryFriendlyByteBuf buf, PipeResource<?, S> resource) {
+            return new Sample<>(resource, resource.transport().streamCodec().decode(buf));
+        }
+    }
+
     private static final Type<PipeMotion> TYPE = new Type<>(ResourceLocation.parse("industrial_overkill:pipe_motion"));
-    private static final StreamCodec<RegistryFriendlyByteBuf, PipeMotion> CODEC = StreamCodec.of((buf, motion) -> {
+    static final StreamCodec<RegistryFriendlyByteBuf, PipeMotion> CODEC = StreamCodec.of((buf, motion) -> {
         buf.writeVarInt(motion.id);
         buf.writeBlockPos(motion.start);
         buf.writeBlockPos(motion.pipe);
         buf.writeBlockPos(motion.end);
-        ItemStack.OPTIONAL_STREAM_CODEC.encode(buf, motion.item);
-        FluidStack.OPTIONAL_STREAM_CODEC.encode(buf, motion.fluid);
+        DyeColor.STREAM_CODEC.encode(buf, motion.channel);
         buf.writeBoolean(motion.last);
         buf.writeVarInt(motion.duration);
-    }, buf -> new PipeMotion(buf.readVarInt(), buf.readBlockPos(), buf.readBlockPos(), buf.readBlockPos(),
-        ItemStack.OPTIONAL_STREAM_CODEC.decode(buf), FluidStack.OPTIONAL_STREAM_CODEC.decode(buf),
-        buf.readBoolean(), buf.readVarInt()));
+        if (motion.duration != 0) motion.sample.write(buf);
+    }, buf -> {
+        int id = buf.readVarInt();
+        var start = buf.readBlockPos();
+        var pipe = buf.readBlockPos();
+        var end = buf.readBlockPos();
+        var channel = DyeColor.STREAM_CODEC.decode(buf);
+        boolean last = buf.readBoolean();
+        int duration = buf.readVarInt();
+        Sample<?> sample = null;
+        if (duration != 0) {
+            var type = buf.readResourceLocation();
+            var resource = PipeResource.find(type);
+            if (resource == null) throw new IllegalArgumentException("Unregistered pipe resource " + type);
+            sample = Sample.read(buf, resource);
+        }
+        return new PipeMotion(id, start, pipe, end, sample, channel, last, duration);
+    });
 
     public static Consumer<PipeMotion> receive = motion -> {};
 
     @Override public Type<PipeMotion> type() { return TYPE; }
 
     static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2").playToClient(TYPE, CODEC, (motion, context) -> receive.accept(motion));
+        event.registrar("4").playToClient(TYPE, CODEC, (motion, context) -> receive.accept(motion));
     }
 
     public boolean stuck() { return pipe.equals(end); }
@@ -73,13 +97,14 @@ public record PipeMotion(int id, BlockPos start, BlockPos pipe, BlockPos end, It
 
     static void clear(ServerLevel level, int id, BlockPos pipe) {
         PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pipe),
-            new PipeMotion(id, pipe, pipe, pipe, ItemStack.EMPTY, FluidStack.EMPTY, true, 0));
+            new PipeMotion(id, pipe, pipe, pipe, null, DyeColor.BLACK, true, 0));
     }
 
-    static void send(ServerLevel level, int id, PipeCargo cargo, BlockPos start, BlockPos pipe, BlockPos end, boolean last) {
+    static void send(ServerLevel level, int id, PipeCargo<?, ?> cargo, DyeColor channel,
+                     BlockPos start, BlockPos pipe, BlockPos end, boolean last) {
         if (!level.hasChunkAt(pipe)) return;
         PacketDistributor.sendToPlayersTrackingChunk(level, new ChunkPos(pipe),
-            new PipeMotion(id, start, pipe, end, cargo.item().copyWithCount(1), cargo.fluid().copy(), last,
-                pipe.equals(end) ? TransferModules.INTERVAL : TransferModules.STEP));
+            new PipeMotion(id, start, pipe, end, cargo.visual(), channel, last,
+                pipe.equals(end) ? PipeModule.INTERVAL : PipeModule.STEP));
     }
 }

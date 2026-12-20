@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.common.item.BasicTransferModules;
+
 import com.mojang.logging.LogUtils;
 import java.nio.file.Files;
 import java.util.ArrayList;
@@ -264,7 +266,7 @@ public final class PipeClientPerformance {
 
     private static void fill(ServerLevel level, int routes) {
         for (var sender : SENDERS) {
-            var module = new ItemStack(BuiltInRegistries.ITEM.get(TransferModules.ITEM_PUSHER.type()));
+            var module = new ItemStack(BuiltInRegistries.ITEM.get(BasicTransferModules.ITEM_PUSHER.type()));
             if (!sender.slots().insertItem(0, module, false).isEmpty()) throw new AssertionError("No pusher");
         }
         var network = PipeNetwork.in(level);

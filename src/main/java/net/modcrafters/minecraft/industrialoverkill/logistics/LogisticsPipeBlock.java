@@ -1,10 +1,12 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import com.mojang.serialization.MapCodec;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.core.BlockPos;
@@ -42,6 +44,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import zone.moddev.mc.lib.gui.runtime.ScreenHost;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -108,7 +111,16 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
         BASIC_ENERGY = items.registerItem("basic_energy_pipe", properties -> new EnergyPipeItem(pipe.get(), properties));
         items.registerSimpleItem("copper_nugget");
         BLOCKER = items.registerItem("pipe_blocker", PipeBlockerItem::new);
-        TransferModules.register(items, bus);
+        // Keep pre-migration stacks and their configured channels readable.
+        for (String resource : List.of("item", "fluid")) {
+            for (String role : List.of("filter", "puller", "pusher")) {
+                String path = "basic_" + resource + "_" + role;
+                items.addAlias(ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, path),
+                    ResourceLocation.fromNamespaceAndPath("mmdlib", path));
+            }
+        }
+        PipeModule.register(items, bus);
+        bus.addListener((RegisterCapabilitiesEvent event) -> PipeEndpoint.register(event));
         bus.addListener(PipeMotion::register);
         bus.addListener(StuckTanks::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeNetwork::tick);
@@ -206,7 +218,7 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
     public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level level, BlockState state, BlockEntityType<T> type) {
         if (!(level instanceof ServerLevel server) || type != COLLAR.get() || !hasEndpoint(state)) return null;
         return (world, pos, block, entity) -> {
-            if (world.getGameTime() % TransferModules.INTERVAL == 0)
+            if (world.getGameTime() % PipeModule.INTERVAL == 0)
                 PipeNetwork.in(server).offer(pos);
         };
     }
@@ -304,15 +316,17 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
             ? Connection.CLOSED : Connection.PIPE;
         if (neighbor.isAir() || !(level instanceof Level world)) return Connection.CLOSED;
         var face = side.getOpposite();
+        var access = MachinePorts.at(world, pos);
+        if (access != null) return CollarEntity.groups(access, side).isEmpty() ? Connection.CLOSED : Connection.MACHINE;
         // A disabled machine side may stop exposing its directional capabilities.
         if (world.getBlockEntity(pos) instanceof ScreenHost host) {
             var inventory = host.screenAutomation();
             if (inventory != null && !inventory.groups().isEmpty()) return Connection.MACHINE;
         }
-        boolean endpoint = world.getCapability(Capabilities.ItemHandler.BLOCK, pos, face) != null
-            || world.getCapability(Capabilities.FluidHandler.BLOCK, pos, face) != null
-            || world.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null;
-        return endpoint ? Connection.MACHINE : Connection.CLOSED;
+        for (var resource : PipeResource.values())
+            if (resource.handler(world, pos, face) != null) return Connection.MACHINE;
+        return world.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null
+            ? Connection.MACHINE : Connection.CLOSED;
     }
 
     @Override

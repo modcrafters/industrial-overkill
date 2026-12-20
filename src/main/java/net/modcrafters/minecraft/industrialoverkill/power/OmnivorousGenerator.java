@@ -18,7 +18,6 @@ import net.neoforged.neoforge.registries.DeferredRegister;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import zone.moddev.mc.lib.api.automation.ResourceType;
-import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.MachineCapabilities;
 import zone.moddev.mc.lib.gui.drawer.DrawerDefinition;
 import zone.moddev.mc.lib.gui.drawer.DrawerPlacement;
@@ -50,11 +49,10 @@ public final class OmnivorousGenerator {
         ITEMS.register(bus);
         TYPES.register(bus);
         bus.addListener((FMLCommonSetupEvent event) -> event.enqueueWork(AshItem::registerDispenserBehavior));
-        bus.addListener((RegisterDataMapTypesEvent event) -> event.register(GeneratorFuel.CALORIES));
+        bus.addListener((RegisterDataMapTypesEvent event) -> GeneratorFuel.MAPS.register(event));
         bus.addListener((RegisterCapabilitiesEvent event) -> {
             event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, TYPE.get(), (machine, side) ->
-                machine.screenItems().view(slot -> side == null ? (slot == 0 ? IoMode.INPUT : IoMode.OUTPUT)
-                    : machine.screenAutomation().mode(ResourceType.ITEMS, slot, side)));
+                machine.screenItems().view(slot -> machine.screenAutomation().mode(ResourceType.ITEMS, slot, side)));
             event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, TYPE.get(), (machine, side) ->
                 machine.screenFluids().view(tank -> machine.screenAutomation().mode(ResourceType.FLUIDS, tank, side)));
             MachineCapabilities.energy(event, TYPE.get(), machine -> machine.energy,

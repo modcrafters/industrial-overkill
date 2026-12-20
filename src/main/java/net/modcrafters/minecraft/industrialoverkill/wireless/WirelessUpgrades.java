@@ -2,20 +2,21 @@ package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.block.entity.BlockEntity;
 import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
+import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.Role;
 import zone.moddev.mc.lib.gui.runtime.ScreenHost;
+import zone.moddev.mc.lib.machine.neoforge.BaseMachine;
 
 public final class WirelessUpgrades {
     private WirelessUpgrades() {}
 
     public static ItemStorage generatorSlots(TransmitterState transmitter) {
         var slots = new ItemStorage(3).role(Role.MANUAL, 0, 1, 2).limit(1, 0, 1, 2)
-            .restrict(stack -> stack.getItem() instanceof WirelessItem, 0, 1, 2);
+            .restrict(stack -> WirelessPower.radio(stack) != null, 0, 1, 2);
         var owner = transmitter.owner();
         slots.onChange(() -> {
             owner.setChanged();
@@ -31,8 +32,10 @@ public final class WirelessUpgrades {
         for (int i = 0; i < slots.getSlots(); i++) {
             int target = i;
             slots.restrict(stack -> {
-                if (!(stack.getItem() instanceof WirelessItem radio)) return true;
-                if ((radio.antenna() instanceof AntennaBlock.Emitter) != emitter || legacy != null && !legacy.getStackInSlot(0).isEmpty()) return false;
+                var radio = WirelessPower.radio(stack);
+                if (radio == null) return true;
+                if (radio.direction() != (emitter ? IoMode.OUTPUT : IoMode.INPUT)
+                    || legacy != null && !legacy.getStackInSlot(0).isEmpty()) return false;
                 int occupied = radioSlot(slots);
                 return occupied < 0 || occupied == target;
             }, i);
@@ -41,7 +44,7 @@ public final class WirelessUpgrades {
 
     static int radioSlot(IItemHandler slots) {
         for (int i = 0; i < slots.getSlots(); i++) {
-            if (slots.getStackInSlot(i).getItem() instanceof WirelessItem) return i;
+            if (WirelessPower.radio(slots.getStackInSlot(i)) != null) return i;
         }
         return -1;
     }
@@ -67,12 +70,13 @@ public final class WirelessUpgrades {
         return true;
     }
 
-    public static void transmit(BlockEntity host, ItemStorage slots, EnergyBuffer energy) {
+    public static void transmit(BaseMachine host, ItemStorage slots, EnergyBuffer energy) {
         int slot = radioSlot(slots);
         if (slot < 0) return;
         var radio = slots.getStackInSlot(slot);
-        var tier = ((WirelessItem) radio.getItem()).antenna().tier;
-        WirelessGrid.emit(host, WirelessPower.channel(radio), tier, amount -> energy.extractEnergy(amount, false),
-            () -> slots.getStackInSlot(slot) == radio);
+        var transfer = WirelessPower.radio(radio);
+        if (transfer == null || transfer.direction() != IoMode.OUTPUT) return;
+        WirelessGrid.emit(host, WirelessPower.channel(radio), WirelessPower.tier(transfer), energy,
+            pending -> host.screenAutomation().refund(energy, pending), delivered -> {}, () -> slots.getStackInSlot(slot) == radio);
     }
 }

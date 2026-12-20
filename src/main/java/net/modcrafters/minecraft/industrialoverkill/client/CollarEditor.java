@@ -1,5 +1,9 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.RecipeFluidRenderer;
+
+import zone.moddev.mc.lib.gui.client.FaceConfigRenderer;
+
 import java.util.List;
 import java.util.stream.IntStream;
 import net.minecraft.client.Minecraft;
@@ -16,6 +20,7 @@ import net.neoforged.neoforge.client.event.RegisterMenuScreensEvent;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.gui.client.ColourButtonBar;
 import zone.moddev.mc.lib.gui.client.ElementDrawing;
+import zone.moddev.mc.lib.gui.client.AddonDialog;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.client.WidgetAccess;
 import zone.moddev.mc.lib.gui.client.WidgetInstance;
@@ -33,7 +38,7 @@ public final class CollarEditor implements WidgetInstance {
     private final WidgetAccess access;
     private ColourButtonBar<Integer> resources;
     private Component hover;
-    private final FaceTile faces = new FaceTile();
+    private final FaceConfigRenderer faces = new FaceConfigRenderer();
     private List<Component> faceTip = List.of();
     private final net.minecraft.world.item.ItemStack blocker = CollarMenu.blockerIcon();
     private Direction renderedSide;
@@ -131,7 +136,12 @@ public final class CollarEditor implements WidgetInstance {
                 g.fill(r.x(), r.y(), r.right(), r.bottom(), 0xff8b8b8b);
                 g.renderOutline(r.x(), r.y(), r.width(), r.height(), linked ? 0xff52d9ef : 0xff555555);
                 faces.drawNeighbour(g, r, neighbor, !linked);
-            } else faces.draw(g, r, neighbor, menu.mode(side), menu.available(side));
+            } else if (!menu.available(side)) {
+                FaceConfigRenderer.unavailable(g, r);
+            } else {
+                var mode = menu.mode(side);
+                faces.draw(g, r, neighbor, mode.canInsert(), mode.canExtract());
+            }
             if (r.contains(context.mouseX(), context.mouseY())) {
                 var direction = Component.translatable("wireless.face." + side.getSerializedName());
                 var block = neighbor == null ? Component.translatable("screen.mmdlib.automation.unloaded")
@@ -194,6 +204,13 @@ public final class CollarEditor implements WidgetInstance {
             ElementDrawing.sprite(g, "slot", frame);
             if (i >= AutomationInventory.COLUMNS)
                 g.fill(frame.x() + 6, frame.y() - 4, frame.x() + 7, frame.y(), 0xff425878);
+            var button = menu.addonButton(i);
+            if (button != null) {
+                var config = AddonDialog.buttonBelow(frame);
+                AddonDialog.drawButton(g, config, context.mouseX(), context.mouseY(), button.colour());
+                if (config.contains(context.mouseX(), context.mouseY()))
+                    hover = button.tooltip();
+            }
             if (!slot.hasItem() && frame.contains(context.mouseX(), context.mouseY()))
                 hover = Component.translatable(i < AutomationInventory.COLUMNS ? "io.collar.addons" : "io.collar.filters");
         }
@@ -234,11 +251,21 @@ public final class CollarEditor implements WidgetInstance {
             }
             if (renderedSide != menu.side()) return Click.PASS;
             if (side != menu.side() && menu.connected(side)) send(CollarMenu.selectFace(side));
-            else if (side == menu.side() && menu.available())
+            else if (side == menu.side() && menu.available() && menu.group().sides().configurable())
                 send((button == 1 ? CollarMenu.REVERSE : CollarMenu.CYCLE) + menu.mode().ordinal());
             return Click.CONSUME;
         }
         if (button != 0 || renderedSide != menu.side()) return Click.PASS;
+        if (menu.connected(menu.side()) && menu.addons()) {
+            for (int local = 0; local < AutomationInventory.SLOTS_PER_GROUP; local++) {
+                var slot = menu.module(local);
+                if (menu.addonButton(local) != null
+                    && AddonDialog.buttonBelow(CollarMenu.frame(local)).contains(x, y)) {
+                    access.submit(CollarMenu.OPEN_ADDON, slot.index);
+                    return Click.CONSUME;
+                }
+            }
+        }
         if (resources != null && resources.click(mouseX, mouseY)) return Click.CONSUME;
         if (LOWER.contains(x, y) && menu.priority() > -99) send(CollarMenu.LOWER);
         else if (HIGHER.contains(x, y) && menu.priority() < 99) send(CollarMenu.HIGHER);

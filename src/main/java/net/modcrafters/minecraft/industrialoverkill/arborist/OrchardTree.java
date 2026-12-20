@@ -1,11 +1,11 @@
 package net.modcrafters.minecraft.industrialoverkill.arborist;
 
+import zone.moddev.mc.lib.machine.world.BlockDiscovery;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -23,6 +23,8 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
     static final int MAX_TREE_BLOCKS = 512;
     // Include nearby competing trunks and foliage when deciding which tree owns a branch.
     private static final int MAX_SEARCH_BLOCKS = 2 * MAX_TREE_BLOCKS;
+    private static final BlockDiscovery TRUNKS = new BlockDiscovery(BlockDiscovery.TOUCHING,
+        MAX_SEARCH_BLOCKS, 1 + 26 * MAX_SEARCH_BLOCKS);
     private static final int LEAF_REACH = 6;
 
     boolean trunk(BlockState state) { return state.is(timber.logs()); }
@@ -81,20 +83,9 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
     Plan plan(Level level, BlockPos root) {
         if (!rooted(level, root)) return Plan.EMPTY;
         var bases = bases(level, root);
-        var connected = new LinkedHashSet<BlockPos>();
-        var queue = new ArrayDeque<BlockPos>();
-        connected.add(root);
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            for (var p : neighbors(queue.removeFirst())) {
-                if (connected.contains(p)) continue;
-                if (!level.hasChunkAt(p)) return Plan.EMPTY;
-                if (!trunk(level.getBlockState(p))) continue;
-                if (connected.size() == MAX_SEARCH_BLOCKS) return Plan.EMPTY;
-                connected.add(p);
-                queue.add(p);
-            }
-        }
+        var result = TRUNKS.find(level, root, p -> true, (p, state) -> trunk(state));
+        if (!result.complete()) return Plan.EMPTY;
+        var connected = result.blocks();
 
         // Vertical shafts belong to their own rooted bases. Split any touching branches at the watershed.
         var ours = new HashSet<BlockPos>();
@@ -106,6 +97,7 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         }
         var logs = owned(connected, ours, others, OrchardTree::neighbors);
         if (!logs.contains(root) || logs.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
+        var queue = new ArrayDeque<BlockPos>();
         var depth = new HashMap<BlockPos, Integer>();
         var competing = new HashSet<BlockPos>();
         for (var log : logs) {

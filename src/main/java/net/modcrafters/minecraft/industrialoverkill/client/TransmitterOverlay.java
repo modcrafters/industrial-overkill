@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.WorldLink;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.Collections;
@@ -197,8 +198,9 @@ final class TransmitterOverlay implements ElementBehavior {
             pose.mulPose(new Quaternionf().rotationTo(0, 1, 0, (float) axis.x, (float) axis.y, (float) axis.z));
             var beamEnd = new Vec3(0, delta.length(), 0);
             var matrix = pose.last().pose();
-            TeslaArcRenderer.tube(vertices, matrix, Vec3.ZERO, beamEnd, .0306f, core);
-            TeslaArcRenderer.tube(vertices, matrix, Vec3.ZERO, beamEnd, .0504f, glow);
+            var beam = new WorldLink(Vec3.ZERO, beamEnd);
+            beam.tube(vertices, matrix, .0306f, core);
+            beam.tube(vertices, matrix, .0504f, glow);
             drawSparks(vertices, matrix, beamEnd.y, tick, partialTick, Mth.getSeed(pos) ^ emitter.owner().getBlockPos().asLong(),
                 color, sparkGlow);
             pose.popPose();

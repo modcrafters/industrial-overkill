@@ -63,7 +63,6 @@ public final class IndustrialOverkill {
         AnimalGym.register(bus);
         OmnivorousGenerator.register(bus);
         LogisticsPipeBlock.register(bus);
-        net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock.register(bus);
         net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades.register(bus);
         net.modcrafters.minecraft.industrialoverkill.gym.GymAnimalRecipe.register(bus);
         LOGGER.info("Initializing Industrial Overkill with {}", MMDLib.MODID);

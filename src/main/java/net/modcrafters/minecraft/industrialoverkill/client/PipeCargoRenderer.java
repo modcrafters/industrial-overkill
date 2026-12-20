@@ -1,8 +1,15 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.BillboardItemBatch;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.Objects;
+import net.minecraft.client.Camera;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.world.item.ItemStack;
+import net.modcrafters.minecraft.industrialoverkill.logistics.PipeResource;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -28,9 +35,109 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.fluids.FluidStack;
 import org.joml.Quaternionf;
 
-final class PipeCargoRenderer {
-    private static final PipeItemBatch ITEMS = new PipeItemBatch();
+public final class PipeCargoRenderer {
+    @FunctionalInterface
+    public interface Renderer<S> {
+        /** Render at the shipment origin. The context and sample are borrowed for this call only. */
+        void render(S sample, Context context);
+    }
+
+    private static final Map<PipeResource<?, ?>, Renderer<?>> RENDERERS = new IdentityHashMap<>();
+
+    /** Register from client setup's enqueueWork. The channel field is drawn separately for all resources. */
+    public static <S> void register(PipeResource<?, S> resource, Renderer<S> renderer) {
+        if (RENDERERS.putIfAbsent(Objects.requireNonNull(resource), Objects.requireNonNull(renderer)) != null)
+            throw new IllegalArgumentException("Duplicate pipe renderer " + resource.type().id());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <S> void draw(PipeMotion.Sample<S> sample, Context context) {
+        // Registration pairs each resource with a renderer of its own payload type.
+        var renderer = (Renderer<S>) RENDERERS.get(sample.resource());
+        if (renderer == null) return;
+        context.pose.pushPose();
+        try {
+            renderer.render(sample.value(), context);
+        } finally {
+            context.pose.popPose();
+        }
+    }
+
+    public static final class Context {
+        private final Minecraft client = Minecraft.getInstance();
+        private final PoseStack pose;
+        private final Camera camera;
+        private final MultiBufferSource buffers;
+        private final Function<ResourceLocation, TextureAtlasSprite> atlas;
+        private final TextureAtlasSprite white;
+        private final RenderType layer = RenderType.entityCutout(TextureAtlas.LOCATION_BLOCKS);
+        private Shipment shipment;
+        private float age;
+
+        private Context(PoseStack pose, Camera camera, MultiBufferSource buffers,
+                        Function<ResourceLocation, TextureAtlasSprite> atlas) {
+            this.pose = pose;
+            this.camera = camera;
+            this.buffers = buffers;
+            this.atlas = atlas;
+            white = atlas.apply(WHITE);
+        }
+
+        public PoseStack pose() { return pose; }
+        public Camera camera() { return camera; }
+        public MultiBufferSource buffers() { return buffers; }
+        public PipeCargoLod lod() { return shipment.lod; }
+        public PipeMotion motion() { return shipment.playback.current(); }
+        public float age() { return age; }
+        public TextureAtlasSprite sprite(ResourceLocation id) { return atlas.apply(id); }
+
+        /** Standard full-bright cargo core with distance-dependent detail. */
+        public void cube(TextureAtlasSprite sprite, int argb) {
+            var out = buffers.getBuffer(layer);
+            if (lod() == PipeCargoLod.MODEL) {
+                // External renderers can rotate or scale their pose independently on each call.
+                var cube = motion().sample().resource() == PipeResource.FLUIDS ? FLUID_CORE : CUSTOM_CORE;
+                if (cube == CUSTOM_CORE) cube.beginFrame();
+                cube.draw(pose.last(), out, sprite, argb);
+            } else core(pose, camera.rotation(), out, lod(), sprite, white, argb, .084f);
+        }
+
+        public void item(ItemStack item) {
+            if (lod() != PipeCargoLod.MODEL) {
+                var sprite = client.getItemRenderer().getModel(item, world, null, 0).getParticleIcon();
+                int tint = client.getItemColors().getColor(item, 0) | 0xff000000;
+                core(pose, camera.rotation(), buffers.getBuffer(layer), lod(), sprite, white, tint, .08f);
+                spriteItems++;
+                batchedItems++;
+            } else if (motion().sample().resource() == PipeResource.ITEMS && ITEMS.queue(client, item, pose.last())) {
+                // The batch shares one rotation and scale. Custom renderers can change both on their pose.
+                batchedItems++;
+            } else {
+                pose.pushPose();
+                pose.mulPose(camera.rotation());
+                pose.scale(.16f, .16f, .16f);
+                client.getItemRenderer().renderStatic(item, ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
+                    OverlayTexture.NO_OVERLAY, pose, buffers, world, 0);
+                pose.popPose();
+            }
+        }
+
+        public void fluid(FluidStack stack) {
+            // Custom renderers may use several fluids or change their selection every frame.
+            var fluid = motion().sample().value() == stack ? shipment.appearance : null;
+            if (fluid == null) {
+                fluid = appearance(stack, atlas);
+                if (motion().sample().value() == stack) shipment.appearance = fluid;
+            }
+            if (lod() == PipeCargoLod.COLOR)
+                billboard(pose, camera.rotation(), buffers.getBuffer(layer), .06f, 0, white, fluid.color());
+            else cube(fluid.sprite(), fluid.tint());
+        }
+    }
+
+    private static final BillboardItemBatch ITEMS = new BillboardItemBatch(.16f, LightTexture.FULL_BRIGHT);
     private static final PipeCube FLUID_CORE = new PipeCube(.084f);
+    private static final PipeCube CUSTOM_CORE = new PipeCube(.084f);
     private static final PipeCube SHELL = new PipeCube(.102f);
     private static final Map<Integer, Shipment> samples = new HashMap<>();
     private static final Map<TextureAtlasSprite, Integer> colors = new WeakHashMap<>();
@@ -78,6 +185,8 @@ final class PipeCargoRenderer {
     }
 
     static void register() {
+        register(PipeResource.ITEMS, (stack, context) -> context.item(stack));
+        register(PipeResource.FLUIDS, (stack, context) -> context.fluid(stack));
         PipeMotion.receive = motion -> {
             var level = Minecraft.getInstance().level;
             if (level == null) return;
@@ -89,8 +198,7 @@ final class PipeCargoRenderer {
             if (motion.duration() == 0) samples.remove(motion.id());
             else {
                 var shipment = samples.computeIfAbsent(motion.id(), ignored -> new Shipment());
-                if (shipment.appearance != null && !FluidStack.matches(shipment.playback.current().fluid(), motion.fluid()))
-                    shipment.appearance = null;
+                shipment.appearance = null;
                 shipment.playback = PipeMotion.Playback.receive(shipment.playback, motion, clientTick);
             }
         };
@@ -119,6 +227,7 @@ final class PipeCargoRenderer {
         SHELL.beginFrame();
         var buffers = client.renderBuffers().bufferSource();
         var atlas = client.getTextureAtlas(TextureAtlas.LOCATION_BLOCKS);
+        var context = new Context(pose, camera, buffers, atlas);
         var field = atlas.apply(FIELD);
         var white = atlas.apply(WHITE);
         var shellLayer = RenderType.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
@@ -138,34 +247,13 @@ final class PipeCargoRenderer {
             if (lod == PipeCargoLod.HIDDEN) continue;
             pose.pushPose();
             pose.translate(point.x, point.y + (motion.stuck() ? .038 * Math.sin(age * Math.PI / 5) : 0), point.z);
-            if (drawItems && !motion.item().isEmpty()) {
-                if (lod != PipeCargoLod.MODEL) {
-                    var item = motion.item();
-                    var sprite = client.getItemRenderer().getModel(item, world, null, 0).getParticleIcon();
-                    int tint = client.getItemColors().getColor(item, 0) | 0xff000000;
-                    core(pose, camera.rotation(), buffers.getBuffer(fluidLayer), lod, sprite, white, tint, .08f);
-                    spriteItems++;
-                    batchedItems++;
-                } else if (ITEMS.queue(client, motion.item(), pose.last())) {
-                    batchedItems++;
-                } else {
-                    pose.pushPose();
-                    pose.mulPose(camera.rotation());
-                    pose.scale(.16f, .16f, .16f);
-                    client.getItemRenderer().renderStatic(motion.item(), ItemDisplayContext.FIXED, LightTexture.FULL_BRIGHT,
-                        OverlayTexture.NO_OVERLAY, pose, buffers, world, 0);
-                    pose.popPose();
-                }
-            } else if (drawItems && !motion.fluid().isEmpty()) {
-                if (shipment.appearance == null) shipment.appearance = appearance(motion.fluid(), atlas);
-                var fluid = shipment.appearance;
-                var out = buffers.getBuffer(fluidLayer);
-                if (lod == PipeCargoLod.MODEL) FLUID_CORE.draw(pose.last(), out, fluid.sprite(), fluid.tint());
-                else if (lod == PipeCargoLod.COLOR) billboard(pose, camera.rotation(), out, .06f, 0, white, fluid.color());
-                else billboard(pose, camera.rotation(), out, .084f, 0, fluid.sprite(), fluid.tint());
+            if (drawItems) {
+                context.shipment = shipment;
+                context.age = age;
+                draw(motion.sample(), context);
             }
             if (drawFields) {
-                int tint = motion.stuck() ? 0xffffae42 : 0xff78eaff;
+                int tint = 0xff000000 | motion.channel().getTextureDiffuseColor();
                 var out = buffers.getBuffer(shellLayer);
                 if (lod == PipeCargoLod.FLAT_FIELD)
                     billboard(pose, camera.rotation(), out, .102f, .09f, field, tint);
