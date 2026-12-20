@@ -35,6 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AddonSpec;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
 import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
@@ -242,6 +243,43 @@ public final class PipeTransferTests {
         network.advance(level);
         h.assertTrue(fallback.countItem(Items.DIRT) == 8 && fallback.countItem(Items.COBBLESTONE) == 4,
             "Removing the destination filter retains the source inventory rule");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void machinePusherPrefersFartherFilteredPullerUntilReserved(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var pipe = BuiltInRegistries.BLOCK.get(PIPE);
+        level.setBlockAndUpdate(pos, pipe.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), Block.updateFromNeighbourShapes(pipe.defaultBlockState(), level, pos.east()));
+        level.setBlockAndUpdate(pos.west(), OmnivorousGenerator.BLOCK.get().defaultBlockState());
+        level.setBlockAndUpdate(pos.north(), Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(2), Blocks.BARREL.defaultBlockState());
+        var near = (BarrelBlockEntity) level.getBlockEntity(pos.north());
+        var far = (BarrelBlockEntity) level.getBlockEntity(pos.east(2));
+        far.setItem(0, new ItemStack(Items.COBBLESTONE, 60));
+        for (int i = 1; i < far.getContainerSize(); i++) far.setItem(i, new ItemStack(Items.STONE, 64));
+        var collar = (CollarEntity) level.getBlockEntity(pos);
+        var machine = collar.configuration(Direction.WEST);
+        int group = machine.index("containers");
+        machine.slots().setStackInSlot(AutomationInventory.addonSlot(group, 0), module(BasicTransferModules.ITEM_PUSHER));
+        collar.configuration(Direction.NORTH).slots().setStackInSlot(0, module(BasicTransferModules.ITEM_PULLER));
+        var specific = ((CollarEntity) level.getBlockEntity(pos.east())).configuration(Direction.EAST);
+        specific.slots().setStackInSlot(0, module(BasicTransferModules.ITEM_PULLER));
+        var cobble = new ItemStack(Items.COBBLESTONE, 4);
+        specific.slots().setStackInSlot(AutomationInventory.filterSlot(0, 0), filter(h, "item", cobble));
+        var endpoint = (AutomationTransfers.Endpoint) level.getCapability(Capabilities.ItemHandler.BLOCK, pos, Direction.WEST);
+        var sender = (net.neoforged.neoforge.items.IItemHandler) endpoint.view(machine, group, 0, false);
+        h.assertTrue(sender.insertItem(0, cobble, true).isEmpty() && sender.insertItem(0, cobble, false).isEmpty()
+            && sender.insertItem(0, cobble, false).isEmpty(), "Both batches fit across the two destinations");
+        var network = PipeNetwork.in(level);
+        network.advance(level);
+        h.assertTrue(near.countItem(Items.COBBLESTONE) == 4 && far.countItem(Items.COBBLESTONE) == 60,
+            "The first batch reserves the filtered barrel's last space and the next takes the short route");
+        network.advance(level);
+        h.assertTrue(far.countItem(Items.COBBLESTONE) == 64 && near.countItem(Items.COBBLESTONE) == 4,
+            "A matching filter wins over a closer general puller at equal priority");
         h.succeed();
     }
 
@@ -597,8 +635,8 @@ public final class PipeTransferTests {
             && !slots.isItemValid(byproduct, module(BasicTransferModules.FLUID_PULLER)), "Fluid groups enforce direction");
         var network = PipeNetwork.in(level);
         var handler = level.getCapability(net.neoforged.neoforge.capabilities.Capabilities.ItemHandler.BLOCK, pos, Direction.EAST);
-        var view = (zone.moddev.mc.lib.api.automation.AutomationTransfers.Endpoint) handler;
-        var scoped = (zone.moddev.mc.lib.api.automation.AutomationTransfers.Endpoint) view.view(machine, 0, 0, true);
+        var view = (AutomationTransfers.Endpoint) handler;
+        var scoped = (AutomationTransfers.Endpoint) view.view(machine, 0, 0, true);
         slots.setStackInSlot(1, filter(h, "item", new ItemStack(Items.DIRT)));
         network.offer(pos);
         network.dispatch(level);

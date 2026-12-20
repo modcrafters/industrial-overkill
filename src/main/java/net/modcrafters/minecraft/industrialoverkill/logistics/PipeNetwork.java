@@ -242,6 +242,9 @@ final class PipeNetwork extends SavedData {
         routing = true;
         try {
             var paths = endpoints(level, pipe);
+            // These paths belong to this insertion. Preserve priority and distance within each dispatch pass.
+            if (sender != null)
+                paths.neighbors.sort(Comparator.comparing(target -> RouteOrder.of(sender, target)));
             var reserved = outstanding(level);
             var source = pipe.relative(side);
             var owner = storagePosition(level, source);
