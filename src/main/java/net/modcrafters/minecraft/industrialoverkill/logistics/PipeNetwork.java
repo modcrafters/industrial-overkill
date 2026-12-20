@@ -181,9 +181,8 @@ final class PipeNetwork extends SavedData {
     private static boolean wouldBounce(PipePort source, PipePort target) {
         return (source.pusher() == null || target.puller() == null)
             && source.mode() == IoMode.BOTH && target.mode() == IoMode.BOTH
-            && (source.puller() != null || target.pusher() != null)
-            && !source.filteredInput() && !target.filteredOutput()
-            && !source.filteredOutput() && !target.filteredInput();
+            && !source.filteredOutput() && !target.filteredInput()
+            && target.canReturnUnfilteredTo(source);
     }
 
     private boolean launch(ServerLevel level, PipePort source, PipePort target, Paths paths, boolean pulling,

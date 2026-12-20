@@ -13,7 +13,8 @@ import zone.moddev.mc.lib.api.capabilities.IoMode;
 
 /** Handler views are short-lived. Shared groups expose only their own slots or tanks. */
 record PipePort(Address address, ResourceGroup<?> group, Object handler, int priority,
-                Module puller, Module pusher, AutomationInventory inventory, int groupIndex) {
+                Module puller, Module pusher, AutomationInventory inventory, int groupIndex,
+                int unfilteredPullChannels, int unfilteredPushChannels) {
     DyeColor inputChannel() { return puller == null ? defaultChannel(true) : puller.channel(); }
     DyeColor outputChannel() { return pusher == null ? defaultChannel(false) : pusher.channel(); }
     DyeColor defaultChannel(boolean input) {
@@ -34,6 +35,21 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
     }
     boolean filteredInput() { return puller != null && puller.filtered(); }
     boolean filteredOutput() { return pusher != null && pusher.filtered(); }
+
+    // Each port represents one column pair, but any sibling column can start a return trip.
+    private static int unfilteredChannels(List<Module> modules) {
+        int channels = 0;
+        for (var module : modules)
+            if (!module.filtered()) channels |= 1 << module.channel().getId();
+        return channels;
+    }
+
+    boolean canReturnUnfilteredTo(PipePort source) {
+        if (pusher == null && source.puller == null) return false;
+        int outgoing = pusher == null ? 1 << outputChannel().getId() : unfilteredPushChannels;
+        int incoming = source.puller == null ? 1 << source.inputChannel().getId() : source.unfilteredPullChannels;
+        return (outgoing & incoming) != 0;
+    }
 
     // The installed column identifies a module even when several faces share a machine group.
     record Module(AutomationInventory inventory, int group, int column, DyeColor channel, int batch) {
@@ -110,13 +126,15 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
                 PipeModule.channel(inventory, index, i, true), spec.batch()));
             if (spec.direction().canExtract()) pushers.add(module);
         }
-        // A direction is passive only when no module owns it. With four columns there are at most four pairs.
+        int pullChannels = unfilteredChannels(pullers);
+        int pushChannels = unfilteredChannels(pushers);
+        // A direction is passive only when no module owns it.
         if (pullers.isEmpty()) pullers.add(null);
         if (pushers.isEmpty()) pushers.add(null);
         for (var puller : pullers)
             for (var pusher : pushers)
                 ports.add(new PipePort(address, group, handler, collar.priority(side), puller, pusher,
-                    inventory, index));
+                    inventory, index, pullChannels, pushChannels));
     }
 
     IoMode mode() { return group.mode(address.side().getOpposite()); }

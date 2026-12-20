@@ -284,6 +284,52 @@ public final class PipeTransferTests {
     }
 
     @GameTest(template = "gym_empty")
+    public static void loopGuardChecksAllReturnChannels(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        level.setBlockAndUpdate(pos, BuiltInRegistries.BLOCK.get(PIPE).defaultBlockState());
+        level.setBlockAndUpdate(pos.west(), Blocks.BARREL.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+        var collar = (CollarEntity) level.getBlockEntity(pos);
+        var west = collar.configuration(Direction.WEST).slots();
+        var east = collar.configuration(Direction.EAST).slots();
+        var from = (BarrelBlockEntity) level.getBlockEntity(pos.west());
+        var to = (BarrelBlockEntity) level.getBlockEntity(pos.east());
+        from.setItem(0, new ItemStack(Items.COAL, 12));
+        west.setStackInSlot(0, module(BasicTransferModules.ITEM_PUSHER));
+        west.setStackInSlot(1, module(BasicTransferModules.ITEM_PULLER));
+        west.setStackInSlot(AutomationInventory.filterSlot(0, 1), colour(h, DyeColor.GREEN, ItemStack.EMPTY));
+        var network = new PipeNetwork();
+        network.offer(pos);
+        network.dispatch(level);
+        network.advance(level);
+        h.assertTrue(from.countItem(Items.COAL) == 8 && to.countItem(Items.COAL) == 4,
+            "The green puller cannot return cargo from a passive black output");
+
+        west.setStackInSlot(2, module(BasicTransferModules.ITEM_PULLER));
+        network.offer(pos);
+        network.dispatch(level);
+        h.assertTrue(network.shipmentCount() == 0, "A later black puller closes the loop in both directions");
+
+        east.setStackInSlot(0, module(BasicTransferModules.ITEM_PUSHER));
+        east.setStackInSlot(AutomationInventory.filterSlot(0, 0), colour(h, DyeColor.RED, ItemStack.EMPTY));
+        network.offer(pos);
+        network.dispatch(level);
+        network.advance(level);
+        h.assertTrue(from.countItem(Items.COAL) == 4 && to.countItem(Items.COAL) == 8,
+            "The red pusher replaces the passive black output and neither puller matches");
+
+        to.clearContent();
+        east.setStackInSlot(1, module(BasicTransferModules.ITEM_PUSHER));
+        east.setStackInSlot(AutomationInventory.filterSlot(0, 1), colour(h, DyeColor.GREEN, ItemStack.EMPTY));
+        network.offer(pos);
+        network.dispatch(level);
+        h.assertTrue(network.shipmentCount() == 0 && from.countItem(Items.COAL) == 4,
+            "A later green pusher provides a return path even though the forward channel is black");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
     public static void colourOnlyAttachmentsDoNotOverrideRoutingGuards(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(3, 2, 3));
@@ -697,9 +743,9 @@ public final class PipeTransferTests {
         var group = new ResourceGroup<>("water", Component.literal("Water"), 0, ResourceType.FLUIDS,
             IoMode.BOTH, List.of(0), List.of(), new SideConfig(IoMode.BOTH));
         var source = new PipePort(new PipePort.Address(BlockPos.ZERO, Direction.EAST, "water"),
-            group, from, 0, null, null, null, 0);
+            group, from, 0, null, null, null, 0, 0, 0);
         var target = new PipePort(new PipePort.Address(BlockPos.ZERO, Direction.WEST, "water"),
-            group, to, 0, null, null, null, 0);
+            group, to, 0, null, null, null, 0, 0, 0);
         var first = PipeCargo.extract(level, source, target, null, java.util.Set.of(), BasicTransferModules.FLUID_BATCH);
         h.assertTrue(first != null && first.fluid().getAmount() == 250, "A basic field carries 250 mB");
         var pending = new PipeCargo.Pending();

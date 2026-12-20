@@ -273,6 +273,14 @@ public final class PipeRecoveryTests {
         AutomationTransfers.tick(right.screenAutomation(), null);
         h.assertTrue(left.tank.units == 25 && right.tank.units == 15,
             "An explicit receiving puller allows one batch through the same cached handler");
+
+        right.screenAutomation().slots().setStackInSlot(0, new ItemStack(Items.PRISMARINE_SHARD));
+        right.screenAutomation().slots().setStackInSlot(1, PipeTransferTests.colour(h, DyeColor.GREEN, ItemStack.EMPTY));
+        AutomationTransfers.tick(left.screenAutomation(), null);
+        network.advance(level);
+        AutomationTransfers.tick(right.screenAutomation(), null);
+        h.assertTrue(left.tank.units == 10 && right.tank.units == 30,
+            "A green output cannot send gas back to a passive black input");
         h.succeed();
     }
 
