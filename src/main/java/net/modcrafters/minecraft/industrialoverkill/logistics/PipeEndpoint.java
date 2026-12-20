@@ -98,11 +98,12 @@ public final class PipeEndpoint<H, S> {
             PipePort.resolve(level, collar, side, scope.inventory, scope.group, others);
             for (var other : others) {
                 if (other.filteredOutput() && other.acceptsOutput(level, offered.value())
-                    && network.insert(level, collar.getBlockPos(), side, offered, other.outputChannel(), true) > 0)
+                    && network.insert(level, collar.getBlockPos(), side, offered, other.outputChannel(), other, true) > 0)
                     return 0;
             }
         }
-        return network.insert(level, collar.getBlockPos(), side, offered, channel, simulate);
+        // An external capability caller has no associated pusher, even if the connector has one installed.
+        return network.insert(level, collar.getBlockPos(), side, offered, channel, scope == null ? null : port, simulate);
     }
 
     private boolean request(int max) {

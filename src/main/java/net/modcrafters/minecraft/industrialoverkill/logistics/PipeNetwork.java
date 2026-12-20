@@ -176,6 +176,16 @@ final class PipeNetwork extends SavedData {
         }
     }
 
+    // A matched pusher and puller explicitly request this direction, even on mixed chests.
+    // Keep passive Both connections from shuffling unfiltered cargo back and forth.
+    private static boolean wouldBounce(PipePort source, PipePort target) {
+        return (source.pusher() == null || target.puller() == null)
+            && source.mode() == IoMode.BOTH && target.mode() == IoMode.BOTH
+            && (source.puller() != null || target.pusher() != null)
+            && !source.filteredInput() && !target.filteredOutput()
+            && !source.filteredOutput() && !target.filteredInput();
+    }
+
     private boolean launch(ServerLevel level, PipePort source, PipePort target, Paths paths, boolean pulling,
                            Set<PipePort.Module> used, Reservations reserved) {
         return launch(level, source, target, paths, pulling, used, reserved, Integer.MAX_VALUE);
@@ -190,15 +200,7 @@ final class PipeNetwork extends SavedData {
             || !source.mode().canExtract() || !target.mode().canInsert()
             || used.contains(source.pusher()) || used.contains(target.puller())
             || reserved.claimed.contains(new Reservation(target))) return false;
-        // A matched pusher and puller explicitly request this direction, even on mixed chests.
-        // Keep passive Both connections from shuffling unfiltered cargo back and forth.
-        if ((source.pusher() == null || target.puller() == null)
-            && source.mode() == IoMode.BOTH && target.mode() == IoMode.BOTH
-            && (source.puller() != null || target.pusher() != null)
-            && (source.puller() == null || !source.puller().filtered())
-            && (target.pusher() == null || !target.pusher().filtered())
-            && (source.pusher() == null || !source.pusher().filtered())
-            && (target.puller() == null || !target.puller().filtered())) return false;
+        if (wouldBounce(source, target)) return false;
         boolean specific = source.filteredOutput() || target.filteredInput();
         var cargo = PipeCargo.extract(level, source, target, reserved.pending(target),
             source.filteredOutput() ? Set.of() : reserved.preferred.getOrDefault(source.group(), Set.of()),
@@ -235,7 +237,7 @@ final class PipeNetwork extends SavedData {
     }
 
     int insert(ServerLevel level, BlockPos pipe, Direction side, PipeCargo<?, ?> offered,
-               DyeColor channel, boolean simulate) {
+               DyeColor channel, PipePort sender, boolean simulate) {
         if (routing || offered.empty()) return 0;
         routing = true;
         try {
@@ -246,6 +248,7 @@ final class PipeNetwork extends SavedData {
             for (var target : paths.neighbors) {
                 if (target.storagePosition().equals(owner) || target.inputChannel() != channel
                     || target.resource() != offered.resource()) continue;
+                if (sender != null && wouldBounce(sender, target)) continue;
                 var pending = reserved.pending(target);
                 if (target.buffered() && pending != null) continue;
                 int count = offered.space(level, target, pending);

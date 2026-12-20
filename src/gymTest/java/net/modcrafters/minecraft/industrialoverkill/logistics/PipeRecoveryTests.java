@@ -249,6 +249,34 @@ public final class PipeRecoveryTests {
     }
 
     @GameTest(template = "gym_empty")
+    public static void oppositeMachinePushersNeedAnExplicitDirection(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var left = new TestGas.Machine(pos.west());
+        var right = new TestGas.Machine(pos.east());
+        right.tank.units = 0;
+        for (var machine : java.util.List.of(left, right)) {
+            level.setBlockAndUpdate(machine.getBlockPos(), Blocks.BARREL.defaultBlockState());
+            level.setBlockEntity(machine);
+            machine.screenAutomation().slots().setStackInSlot(0, new ItemStack(Items.PRISMARINE_SHARD));
+        }
+        place(level, pos);
+        var network = PipeNetwork.in(level);
+        AutomationTransfers.tick(left.screenAutomation(), null);
+        network.advance(level);
+        h.assertTrue(left.tank.units == 40 && right.tank.units == 0,
+            "Two unfiltered pushers on Both faces must not start a transfer loop");
+
+        right.screenAutomation().slots().setStackInSlot(0, new ItemStack(Items.PRISMARINE_CRYSTALS));
+        AutomationTransfers.tick(left.screenAutomation(), null);
+        network.advance(level);
+        AutomationTransfers.tick(right.screenAutomation(), null);
+        h.assertTrue(left.tank.units == 25 && right.tank.units == 15,
+            "An explicit receiving puller allows one batch through the same cached handler");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
     public static void customMachineModulesUseThePipeHandler(GameTestHelper h) {
         var level = h.getLevel();
         var pos = h.absolutePos(new BlockPos(3, 2, 3));
