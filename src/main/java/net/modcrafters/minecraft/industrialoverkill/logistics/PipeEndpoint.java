@@ -6,7 +6,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
@@ -15,30 +14,38 @@ import zone.moddev.mc.lib.api.automation.AutomationInventory;
 import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 
 /** A cached face is stateless. Every operation rechecks the connection, inventory and installed filters. */
-abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
+public final class PipeEndpoint<H, S> {
+    /** Implement alongside the resource handler. Keep the supplied endpoint for this view only. */
+    public interface Adapter<H, S> extends AutomationTransfers.Endpoint {
+        PipeEndpoint<H, S> endpoint();
+
+        @Override default H view(AutomationInventory inventory, int group, int column, boolean input) {
+            return endpoint().view(new Scope(inventory, group, column, input));
+        }
+
+        @Override default boolean request(int max) { return endpoint().request(max); }
+    }
+
     private final CollarEntity collar;
     private final Direction side;
-    private final PipeResource<?, ?> resource;
+    private final PipeResource<H, S> resource;
     private final Scope scope;
     record Scope(AutomationInventory inventory, int group, int column, boolean input) {}
 
     static void register(RegisterCapabilitiesEvent event) {
-        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK, LogisticsPipeBlock.COLLAR.get(),
-            (collar, side) -> side == null ? null : new Items(collar, side, null));
-        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK, LogisticsPipeBlock.COLLAR.get(),
-            (collar, side) -> side == null ? null : new Fluids(collar, side, null));
+        PipeResource.ITEMS.registerEndpoint(event, Items::new);
+        PipeResource.FLUIDS.registerEndpoint(event, Fluids::new);
     }
 
-    PipeEndpoint(CollarEntity collar, Direction side, PipeResource<?, ?> resource, Scope scope) {
+    PipeEndpoint(CollarEntity collar, Direction side, PipeResource<H, S> resource, Scope scope) {
         this.collar = collar;
         this.side = side;
         this.resource = resource;
         this.scope = scope;
     }
 
-    @Override public PipeEndpoint view(AutomationInventory inventory, int group, int column, boolean input) {
-        var selection = new Scope(inventory, group, column, input);
-        return resource == PipeResource.ITEMS ? new Items(collar, side, selection) : new Fluids(collar, side, selection);
+    private H view(Scope selection) {
+        return resource.adapt(new PipeEndpoint<>(collar, side, resource, selection));
     }
 
     private ServerLevel server() {
@@ -69,7 +76,9 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
         return null;
     }
 
-    final int insert(PipeCargo<?, ?> offered, boolean simulate) {
+    /** Return the amount accepted without modifying the offered sample. */
+    public int insert(S sample, boolean simulate) {
+        var offered = new PipeCargo<>(resource, sample);
         var level = server();
         if (level == null || offered.empty()) return 0;
         var port = selected(level, false, offered.value());
@@ -96,22 +105,27 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
         return network.insert(level, collar.getBlockPos(), side, offered, channel, simulate);
     }
 
-    @Override public boolean request(int max) {
+    private boolean request(int max) {
         var level = server();
         if (level == null || scope == null || !scope.input) return false;
         var target = selected(level, true, null);
         return target != null && PipeNetwork.in(level).request(level, target, max);
     }
 
-    final PipeCargo<?, ?> take(int amount, boolean simulate) {
+    /** Return a detached payload, or null when no matching delivery is ready. */
+    @SuppressWarnings("unchecked")
+    public S take(int amount, boolean simulate) {
         var level = server();
         if (level == null || amount <= 0) return null;
         var target = selected(level, true, null);
-        return target == null ? null : PipeNetwork.in(level).receive(level, target, amount, simulate);
+        if (target == null) return null;
+        var cargo = PipeNetwork.in(level).receive(level, target, amount, simulate);
+        // receive checks resource identity before returning this registration's payload.
+        return cargo == null ? null : (S) cargo.value();
     }
 
-    private static final class Items extends PipeEndpoint implements IItemHandler {
-        Items(CollarEntity collar, Direction side, Scope scope) { super(collar, side, PipeResource.ITEMS, scope); }
+    private record Items(PipeEndpoint<IItemHandler, ItemStack> endpoint)
+            implements IItemHandler, Adapter<IItemHandler, ItemStack> {
         public int getSlots() { return 1; }
         public int getSlotLimit(int slot) { return slot == 0 ? 64 : 0; }
         public boolean isItemValid(int slot, ItemStack stack) { return slot == 0 && !stack.isEmpty(); }
@@ -119,19 +133,18 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
 
         public ItemStack insertItem(int slot, ItemStack stack, boolean simulate) {
             if (!isItemValid(slot, stack)) return stack;
-            int count = insert(new PipeCargo<>(PipeResource.ITEMS,
-                stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize()))), simulate);
+            int count = endpoint.insert(stack.copyWithCount(Math.min(stack.getCount(), stack.getMaxStackSize())), simulate);
             return count == 0 ? stack : stack.copyWithCount(stack.getCount() - count);
         }
 
         public ItemStack extractItem(int slot, int amount, boolean simulate) {
-            var cargo = slot == 0 ? take(amount, simulate) : null;
-            return cargo == null ? ItemStack.EMPTY : (ItemStack) cargo.value();
+            var stack = slot == 0 ? endpoint.take(amount, simulate) : null;
+            return stack == null ? ItemStack.EMPTY : stack;
         }
     }
 
-    private static final class Fluids extends PipeEndpoint implements IFluidHandler {
-        Fluids(CollarEntity collar, Direction side, Scope scope) { super(collar, side, PipeResource.FLUIDS, scope); }
+    private record Fluids(PipeEndpoint<IFluidHandler, FluidStack> endpoint)
+            implements IFluidHandler, Adapter<IFluidHandler, FluidStack> {
         public int getTanks() { return 1; }
         public int getTankCapacity(int tank) { return tank == 0 ? Integer.MAX_VALUE : 0; }
         public boolean isFluidValid(int tank, FluidStack stack) { return tank == 0 && !stack.isEmpty(); }
@@ -140,7 +153,7 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
         }
 
         public int fill(FluidStack stack, FluidAction action) {
-            return stack.isEmpty() ? 0 : insert(new PipeCargo<>(PipeResource.FLUIDS, stack), action.simulate());
+            return stack.isEmpty() ? 0 : endpoint.insert(stack, action.simulate());
         }
 
         public FluidStack drain(FluidStack stack, FluidAction action) {
@@ -149,8 +162,8 @@ abstract class PipeEndpoint implements AutomationTransfers.Endpoint {
         }
 
         public FluidStack drain(int amount, FluidAction action) {
-            var cargo = take(amount, action.simulate());
-            return cargo == null ? FluidStack.EMPTY : cargo.fluid();
+            var stack = endpoint.take(amount, action.simulate());
+            return stack == null ? FluidStack.EMPTY : stack;
         }
     }
 }

@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.Function;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
@@ -12,6 +13,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.capabilities.BlockCapability;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.items.IItemHandler;
@@ -34,6 +36,7 @@ public final class PipeResource<H, S> {
     private final int colour;
     private final BlockCapability<H, Direction> capability;
     private final PipeTransport<H, S> transport;
+    private Function<PipeEndpoint<H, S>, ? extends PipeEndpoint.Adapter<H, S>> adapter;
 
     private PipeResource(ResourceType<H> type, String groupId, Component name, int colour,
                          BlockCapability<H, Direction> capability, PipeTransport<H, S> transport) {
@@ -68,6 +71,23 @@ public final class PipeResource<H, S> {
 
     public ResourceType<H> type() { return type; }
     public PipeTransport<H, S> transport() { return transport; }
+
+    /**
+     * Expose a sided handler on collars during RegisterCapabilitiesEvent. The adapter must implement
+     * the resource's handler interface as well as PipeEndpoint.Adapter. Machine modules then use
+     * their normal MMDLib transport, including its scheduling, filters and energy accounting.
+     */
+    public void registerEndpoint(RegisterCapabilitiesEvent event,
+            Function<PipeEndpoint<H, S>, ? extends PipeEndpoint.Adapter<H, S>> factory) {
+        if (adapter != null) throw new IllegalStateException("Duplicate pipe endpoint for " + type.id());
+        adapter = Objects.requireNonNull(factory);
+        event.registerBlockEntity(capability, LogisticsPipeBlock.COLLAR.get(),
+            (collar, side) -> side == null ? null : adapt(new PipeEndpoint<>(collar, side, this, null)));
+    }
+
+    boolean hasEndpoint() { return adapter != null; }
+    H adapt(PipeEndpoint<H, S> endpoint) { return type.handlerType().cast(adapter.apply(endpoint)); }
+
     public static List<PipeResource<?, ?>> values() { return registered; }
 
     public static PipeResource<?, ?> find(ResourceLocation id) {

@@ -14,6 +14,7 @@ import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.AutomationTransfers;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -245,6 +246,38 @@ public final class PipeRecoveryTests {
                 "One scheduled batch across direct and pipe faces");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void customMachineModulesUseThePipeHandler(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var machine = new TestGas.Machine(pos.west());
+        var tank = new TestGas.Tank(0, 80);
+        TestGas.TANKS.put(pos.east(), tank);
+        try {
+            level.setBlockAndUpdate(pos.west(), Blocks.BARREL.defaultBlockState());
+            level.setBlockEntity(machine);
+            level.setBlockAndUpdate(pos.east(), Blocks.LAPIS_BLOCK.defaultBlockState());
+            place(level, pos);
+            var inventory = machine.screenAutomation();
+            var network = PipeNetwork.in(level);
+            inventory.slots().setStackInSlot(0, new ItemStack(Items.PRISMARINE_SHARD));
+            AutomationTransfers.tick(inventory, null);
+            h.assertTrue(machine.tank.units == 25 && tank.units == 0, "One machine batch enters the pipe");
+            network.advance(level);
+            h.assertTrue(tank.units == 15, "Custom machine pusher supplies a passive tank");
+
+            inventory.slots().setStackInSlot(0, new ItemStack(Items.PRISMARINE_CRYSTALS));
+            AutomationTransfers.tick(inventory, null);
+            network.advance(level);
+            h.assertTrue(tank.units == 0 && machine.tank.units == 25, "Gas waits at the requesting machine");
+            AutomationTransfers.tick(inventory, null);
+            h.assertTrue(machine.tank.units == 40, "The machine scheduler collects the gas through its scoped handler");
+        } finally {
+            TestGas.TANKS.remove(pos.east());
+        }
+        h.succeed();
     }
 
     @GameTest(template = "gym_empty")

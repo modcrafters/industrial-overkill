@@ -44,6 +44,7 @@ import net.minecraft.world.phys.shapes.Shapes;
 import net.minecraft.world.phys.shapes.VoxelShape;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.capabilities.Capabilities;
+import net.neoforged.neoforge.capabilities.RegisterCapabilitiesEvent;
 import zone.moddev.mc.lib.gui.runtime.ScreenHost;
 import net.neoforged.neoforge.common.extensions.IMenuTypeExtension;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -119,7 +120,7 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
             }
         }
         PipeModule.register(items, bus);
-        bus.addListener(PipeEndpoint::register);
+        bus.addListener((RegisterCapabilitiesEvent event) -> PipeEndpoint.register(event));
         bus.addListener(PipeMotion::register);
         bus.addListener(StuckTanks::register);
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener(PipeNetwork::tick);

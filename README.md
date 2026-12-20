@@ -114,8 +114,15 @@ static final PipeResource<GasTank, GasStack> PIPE_GAS = PipeResource.register(
   Collar-owned modules use a 20-tick interval with zero energy cost. Passive
   connections use black. For optional filtering, enable filters in the transfer
   spec and provide a matching MMDLib filter for your payload type.
-  Direct machine-to-neighbour transfers use MMDLib's separate
-  `AutomationTransfers` registration. Energy uses the existing per-tick grid.
+* For machine-installed modules, register an MMDLib `AutomationTransfers`
+  transport using the same capability. In `RegisterCapabilitiesEvent`, call
+  `PIPE_GAS.registerEndpoint(event, GasPort::new)`. The adapter implements
+  both `GasTank` and `PipeEndpoint.Adapter<GasTank, GasStack>`. Store the
+  supplied `PipeEndpoint<GasTank, GasStack>` as `endpoint()`. Forward fills
+  to `endpoint().insert(stack, simulate)` and drains to
+  `endpoint().take(max, simulate)`, converting a null result to an empty
+  stack. This lets the machine schedule transfers and pay their energy cost.
+  See `TestGas.GasPort` for a working example. Energy uses the per-tick grid.
 * In a client-only setup listener, enqueue renderer registration. The context
   is already translated to the moving cargo. Use its cube, item or fluid
   helpers, or draw with its pose and buffers. The pipe draws the channel

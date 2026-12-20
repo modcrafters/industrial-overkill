@@ -30,7 +30,7 @@ record PipePort(Address address, ResourceGroup<?> group, Object handler, int pri
     }
 
     boolean buffered() {
-        return machine() && puller != null && (resource() == PipeResource.ITEMS || resource() == PipeResource.FLUIDS);
+        return machine() && puller != null && resource().hasEndpoint();
     }
     boolean filteredInput() { return puller != null && puller.filtered(); }
     boolean filteredOutput() { return pusher != null && pusher.filtered(); }
