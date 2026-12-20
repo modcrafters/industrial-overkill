@@ -109,7 +109,8 @@ public final class PipeCargoRenderer {
                 core(pose, camera.rotation(), buffers.getBuffer(layer), lod(), sprite, white, tint, .08f);
                 spriteItems++;
                 batchedItems++;
-            } else if (ITEMS.queue(client, item, pose.last())) {
+            } else if (motion().sample().resource() == PipeResource.ITEMS && ITEMS.queue(client, item, pose.last())) {
+                // The batch shares one rotation and scale. Custom renderers can change both on their pose.
                 batchedItems++;
             } else {
                 pose.pushPose();
