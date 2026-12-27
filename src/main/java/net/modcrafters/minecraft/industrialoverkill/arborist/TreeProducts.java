@@ -66,6 +66,12 @@ public final class TreeProducts {
         FarmSupplies.id("arborist_fruit"), Registries.BLOCK, Fruit.CODEC, MachineDataMaps.Sync.SERVER_ONLY);
     public static final DataMapType<Block, Sap> SAP = MAPS.define(
         FarmSupplies.id("arborist_sap"), Registries.BLOCK, Sap.CODEC, MachineDataMaps.Sync.SERVER_ONLY);
+    public static final DataMapType<Block, Integer> TAP_TICKS_PER_MB = MAPS.define(
+        FarmSupplies.id("tree_tap_ticks_per_mb"), Registries.BLOCK, Codec.intRange(1, Integer.MAX_VALUE),
+        MachineDataMaps.Sync.OPTIONAL);
+    public static final DataMapType<Block, Integer> SAP_CAPACITY = MAPS.define(
+        FarmSupplies.id("tree_sap_capacity"), Registries.BLOCK, Codec.intRange(1, Integer.MAX_VALUE),
+        MachineDataMaps.Sync.OPTIONAL);
 
     record Timber(HolderSet<Block> logs, HolderSet<Block> leaves, boolean wideTrunk, boolean needsLeaves) {
         static final Codec<Timber> CODEC = RecordCodecBuilder.create(i -> i.group(

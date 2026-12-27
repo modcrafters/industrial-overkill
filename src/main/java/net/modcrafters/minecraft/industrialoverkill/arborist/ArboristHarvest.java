@@ -5,16 +5,18 @@ import zone.moddev.mc.lib.machine.feature.ToolSlot;
 
 import java.util.List;
 import java.util.UUID;
-import javax.annotation.Nullable;
 import com.mojang.authlib.GameProfile;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -25,6 +27,8 @@ import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.ItemAbilities;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
+import zone.moddev.mc.lib.machine.ingredient.FluidAmount;
 import zone.moddev.mc.lib.machine.neoforge.FluidContainers;
 import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
@@ -73,26 +77,142 @@ final class ArboristHarvest {
         }
     }
 
-    static boolean tap(ServerLevel level, ProcessorMachine host, BlockPos pos, TreeProducts.Sap rule) {
+    private static FluidAmount bucketOfSap() {
+        return new FluidAmount(FarmFluids.BIRCH_SAP.source.get().builtInRegistryHolder(),
+            DataComponentPatch.EMPTY, TreeTapEntity.CAPACITY);
+    }
+
+    private static boolean canReceiveSap(MachineInventory inventory, int bucketsNeeded, int amount) {
+        var tools = inventory.items("tools");
+        return inventory.fluids("sap").fits(List.of(bucketOfSap().withAmount(amount)))
+            || amount == TreeTapEntity.CAPACITY && tools.peek(2).is(Items.BUCKET) && tools.free(2) > bucketsNeeded
+                && inventory.items("output").fits(List.of(new ItemStack(FarmFluids.BIRCH_SAP.bucket.get())));
+    }
+
+    static boolean canSendBucket(MachineInventory inventory, int amount) {
+        var tools = inventory.items("tools");
+        return amount > 0 && tools.free(2) > 0 && tools.peek(2).is(Items.BUCKET) && canReceiveSap(inventory, 1, amount);
+    }
+
+    static boolean sendBucket(MachineInventory inventory, int amount) {
+        var tools = inventory.items("tools");
+        var bucket = tools.peek(2);
+        if (!canSendBucket(inventory, amount)) return false;
+        try (var tx = inventory.begin()) {
+            if (tools.extract(2, 1, tx) != 1 || inventory.items("beak").insert(bucket.copyWithCount(1), tx) != 1)
+                return false;
+            tx.commit();
+            return true;
+        }
+    }
+
+    static int collectTap(ServerLevel level, ProcessorMachine host, BlockPos pos) {
+        var player = FakePlayerFactory.get(level, PROFILE);
+        if (!MachineActor.mayInteract(level, player, pos) || host.removed()
+                || !(level.getBlockEntity(pos) instanceof TreeTapEntity tap) || !tap.ready(level)) return 0;
+        int amount = tap.amount();
+        var inventory = host.resources();
+        var beak = inventory.items("beak");
+        if (!beak.peek(0).is(Items.BUCKET) || !canReceiveSap(inventory, 0, amount)) return 0;
+        try (var tx = inventory.begin()) {
+            // A partial final load travels in the reusable bucket, never as a full bucket item.
+            if (amount == TreeTapEntity.CAPACITY && (beak.extract(0, 1, tx) != 1
+                    || beak.insert(new ItemStack(FarmFluids.BIRCH_SAP.bucket.get()), tx) != 1)) return 0;
+            if (!pay(inventory, tx)) return 0;
+            tap.empty(level);
+            tx.commit();
+        }
+        level.gameEvent(player, GameEvent.FLUID_PICKUP, pos);
+        return amount;
+    }
+
+    /** A cancelled trip brings its empty bucket home. A blocked delivery stays in the beak. */
+    static boolean unloadBucket(MachineInventory inventory, int partial) {
+        var beak = inventory.items("beak");
+        var cargo = beak.peek(0);
+        var tools = inventory.items("tools");
+        var output = inventory.items("output");
+        int amount = cargo.is(FarmFluids.BIRCH_SAP.bucket.get()) ? TreeTapEntity.CAPACITY : partial;
+        if (amount > 0 && !canReceiveSap(inventory, 0, amount)) return false;
+        try (var tx = inventory.begin()) {
+            if (beak.extract(0, 1, tx) != 1) return false;
+            if (amount > 0) {
+                if (amount == TreeTapEntity.CAPACITY && tools.free(2) > 0 && tools.peek(2).is(Items.BUCKET)
+                        && output.insert(cargo, tx) == 1) {
+                    tx.commit();
+                    return true;
+                }
+                if (inventory.fluids("sap").insert(bucketOfSap().withAmount(amount), tx) != amount) return false;
+                if (amount == TreeTapEntity.CAPACITY) cargo = new ItemStack(Items.BUCKET);
+            }
+            if (tools.insert(2, cargo, tx) != 1 && output.insert(cargo, tx) != 1) return false;
+            tx.commit();
+            return true;
+        }
+    }
+
+    static boolean tap(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockPos stump, TreeProducts.Sap rule) {
         var player = FakePlayerFactory.get(level, PROFILE);
         if (!MachineActor.mayInteract(level, player, pos)) return false;
+        int amount = Math.min(rule.fluid().amount(), SapReserves.remaining(level, stump));
+        if (amount <= 0 || SapReserves.placedLog(level, pos)) return false;
         var inventory = host.resources();
         try (var tx = inventory.begin()) {
-            if (!FluidContainers.stage(inventory, tx, inventory.items("tools"), 2, "output", "sap", rule.fluid(),
+            if (!FluidContainers.stage(inventory, tx, inventory.items("tools"), 2, "output", "sap", rule.fluid().withAmount(amount),
                 stack -> stack.is(Items.BUCKET))
-                || !pay(inventory, tx)) return false;
+                || !pay(inventory, tx) || !SapReserves.draw(level, stump, amount)) return false;
             tx.commit();
         }
         level.gameEvent(player, GameEvent.FLUID_PICKUP, pos);
         return true;
     }
 
+    static boolean installTap(ServerLevel level, ProcessorMachine host, BlockPos pos, Direction face) {
+        var inventory = host.resources();
+        var tools = inventory.items("tools");
+        var tool = tools.peek(5).copyWithCount(1);
+        if (!tool.is(TreeTapBlock.BLOCK.get().asItem()) || !level.isEmptyBlock(pos)) return false;
+        var log = pos.relative(face.getOpposite());
+        var hit = new BlockHitResult(Vec3.atCenterOf(log).relative(face, .5), face, log, false);
+        try (var actor = new MachineActor(level, PROFILE, host.position(), tool)) {
+            if (!actor.mayInteract(pos) || !actor.allowBlockUse(hit) || host.removed() || !level.isEmptyBlock(pos)
+                    || !tools.peek(5).is(tool.getItem())) return false;
+            try (var tx = inventory.begin()) {
+                if (tools.extract(5, 1, tx) != 1 || !pay(inventory, tx)) return false;
+                if (!tool.useOn(new UseOnContext(actor.player(), InteractionHand.MAIN_HAND, hit)).consumesAction()
+                        || !level.getBlockState(pos).is(TreeTapBlock.BLOCK.get())) return false;
+                tx.commit();
+            }
+        }
+        return true;
+    }
+
+    static boolean recoverTap(ServerLevel level, ProcessorMachine host, BlockPos pos) {
+        var inventory = host.resources();
+        var state = level.getBlockState(pos);
+        if (!state.is(TreeTapBlock.BLOCK.get())) return false;
+        try (var actor = new MachineActor(level, PROFILE, host.position(), ItemStack.EMPTY)) {
+            if (!actor.allowBreak(pos, state) || host.removed()
+                    || !(level.getBlockEntity(pos) instanceof TreeTapEntity tap) || tap.amount() != 0) return false;
+            var item = new ItemStack(TreeTapBlock.BLOCK.get());
+            try (var tx = inventory.begin()) {
+                if (inventory.items("tools").insert(5, item, tx) != 1 && inventory.items("output").insert(item, tx) != 1)
+                    return false;
+                if (!pay(inventory, tx) || !level.setBlock(pos, Blocks.AIR.defaultBlockState(),
+                        Block.UPDATE_ALL | Block.UPDATE_SUPPRESS_DROPS)) return false;
+                tx.commit();
+            }
+            level.gameEvent(actor.player(), GameEvent.BLOCK_DESTROY, pos);
+            return true;
+        }
+    }
+
     static boolean pick(ServerLevel level, ProcessorMachine host, BlockPos pos, BlockState state, BlockState after, ItemStack drop) {
         return harvest(level, host, pos, state, after, host.resources().items("tools"), 1, drop, null, -1);
     }
 
-    static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, @Nullable BlockPos stump, BlockState state,
-        OrchardTree tree, boolean replant, int seeds) {
+    static boolean cut(ServerLevel level, ProcessorMachine host, BlockPos pos, boolean base, BlockState state,
+        OrchardTree tree, boolean replant, int seeds, boolean requireReplant) {
         if (!tree.trunk(state) && !tree.canopy(state)) return false;
         var inventory = host.resources();
         boolean leaves = tree.canopy(state);
@@ -116,8 +236,10 @@ final class ArboristHarvest {
             slot = tools.free(1) > 0 && (!replant || available >= seeds) ? 1 : -1;
         }
         var replacement = Blocks.AIR.defaultBlockState();
-        boolean plant = stump != null && seedSource != null && tree.plantingSite(level, pos, stump)
+        // The sapling replaces the exact base log in the same transaction as the successful cut.
+        boolean plant = base && tree.trunk(state) && seedSource != null
             && tree.sapling().defaultBlockState().canSurvive(level, pos);
+        if (requireReplant && base && !plant) return false;
         if (plant) replacement = tree.sapling().defaultBlockState();
         return harvest(level, host, pos, state, replacement, tools, slot, null, plant ? seedSource : null, seedSlot);
     }

@@ -19,6 +19,8 @@ public final class FarmSupplies {
     public static final DeferredItem<Item> FERTILIZER = ITEMS.registerSimpleItem("fertilizer");
     public static final DeferredItem<Item> FILTERED_FERTILIZER = ITEMS.registerSimpleItem("filtered_fertilizer");
     public static final DeferredItem<Item> SLOW_RELEASE_PELLET = ITEMS.registerSimpleItem("slow_release_pellet");
+    public static final DeferredItem<Item> BIODEGRADABLE_PLASTIC_SHEET =
+        ITEMS.registerSimpleItem("biodegradable_plastic_sheet");
     public static final TagKey<Item> COMPOSTABLE_SEEDS = TagKey.create(Registries.ITEM, id("compostable_seeds"));
     public static final ResourceLocation SEWAGE = id("sewage");
     public static final ResourceLocation FILTERED_SEWAGE = id("filtered_sewage");

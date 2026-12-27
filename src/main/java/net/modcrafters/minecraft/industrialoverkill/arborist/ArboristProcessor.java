@@ -45,7 +45,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private static final int SCAN_UNITS_PER_WORK_TICK = 6;
     private static final int SCAN_UNITS_PER_CELL = 5 * (AgriBrainProcessor.TRAVEL_TICKS + AgriBrainProcessor.PHASE_TICKS);
     static final int ACTION_FE = 100;
-    private final ProcessorState.Key<Integer> cutting = mode("cutting", 2, 0);
+    private static final int SUSTAINABLE = 3;
+    private final ProcessorState.Key<Integer> cutting = mode("cutting", SUSTAINABLE, 0);
     private final ProcessorState.Key<Integer> fruit = mode("fruit", 1, 1);
     private final ProcessorState.Key<Integer> sap = mode("sap", 1, 1);
     private final ProcessorState.Key<Integer> hive = mode("hive", 3, 0);
@@ -60,6 +61,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<Long> departure = variables.value("departure", Codec.LONG, 0L, UnaryOperator.identity()).synced().define();
     private final ProcessorState.Key<Integer> heading = variables.integer("heading", 0, 5, Direction.SOUTH.get3DDataValue()).synced().define();
     private final ProcessorState.Key<Long> peck = variables.value("peck", Codec.LONG, -100L, UnaryOperator.identity()).synced().define();
+    public enum Bucket { NONE, EMPTY, FULL }
+    private final ProcessorState.Key<Integer> partialSap = variables.integer("partial_sap", 0, TreeTapEntity.CAPACITY - 1, 0).define();
+    private final ProcessorState.Key<Bucket> bucket = variables.value("bucket", Codec.STRING.xmap(Bucket::valueOf, Bucket::name),
+        Bucket.NONE, UnaryOperator.identity()).synced().define();
     private boolean pecking;
     private final ProcessorState.Key<BlockPos> root = position("root", false);
     private static final ResourceLocation OAK = ResourceLocation.withDefaultNamespace("oak_sapling");
@@ -69,12 +74,16 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<ResourceLocation> species = variables.value("species", SPECIES, OAK, UnaryOperator.identity()).define();
     private final ProcessorState.Key<List<BlockPos>> tree = variables.value("tree", BlockPos.CODEC.listOf(),
         List.<BlockPos>of(), List::copyOf).define();
+    // The pending list shrinks as we cut. The original one or four planting sites never expand.
+    private final ProcessorState.Key<List<BlockPos>> treeBases = variables.value("tree_bases", BlockPos.CODEC.listOf(),
+        List.<BlockPos>of(), List::copyOf).define();
     // Keep partially harvested trees recoverable even after the crown used to identify them is gone.
-    private record DeferredCut(BlockPos root, ResourceLocation species, List<BlockPos> blocks) {
+    private record DeferredCut(BlockPos root, ResourceLocation species, List<BlockPos> blocks, List<BlockPos> bases) {
         static final Codec<DeferredCut> CODEC = RecordCodecBuilder.create(i -> i.group(
             BlockPos.CODEC.fieldOf("root").forGetter(DeferredCut::root),
             SPECIES.fieldOf("species").forGetter(DeferredCut::species),
-            BlockPos.CODEC.listOf().fieldOf("blocks").forGetter(DeferredCut::blocks)).apply(i, DeferredCut::new));
+            BlockPos.CODEC.listOf().fieldOf("blocks").forGetter(DeferredCut::blocks),
+            BlockPos.CODEC.listOf().optionalFieldOf("bases", List.of()).forGetter(DeferredCut::bases)).apply(i, DeferredCut::new));
     }
     private final ProcessorState.Key<List<DeferredCut>> deferredCuts = variables.value("deferred_cuts",
         DeferredCut.CODEC.listOf(), List.<DeferredCut>of(), List::copyOf).define();
@@ -83,7 +92,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private final ProcessorState.Key<Integer> scanRadius = variables.integer("scan_radius", 0, 128, 0).synced().define();
     private final ProcessorState.Key<Integer> scanWork = variables.integer("scan_work", 0, SCAN_UNITS_PER_CELL - 1, 0).define();
 
-    private enum Job { CUT, CUT_LEAF, PICK, TAP, HIVE, RETURN }
+    private enum Job { CUT, CUT_LEAF, PICK, TAP, COLLECT, INSTALL, RECOVER, HIVE, RETURN }
     private record Target(Job job, BlockPos pos) {}
     private Target target;
     private BirdRoute search;
@@ -97,7 +106,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private long lastTick = Long.MIN_VALUE;
 
     public ArboristProcessor() {
-        choices("cutting", cutting, 3);
+        choices("cutting", cutting, SUSTAINABLE + 1);
         choices("fruit", fruit, 2);
         choices("sap", sap, 2);
         choices("hive", hive, 4);
@@ -137,7 +146,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     public Direction heading() { return Direction.from3DDataValue(variables.get(heading)); }
     public long peck() { return variables.get(peck); }
     public long departure() { return variables.get(departure); }
+    public Bucket bucket() { return variables.get(bucket); }
     boolean collectionEnabled() { return variables.get(cutting) == 0; }
+    boolean sustainable() { return variables.get(cutting) == SUSTAINABLE; }
 
     public BlockPos scannedBlock() {
         int index = variables.get(scanCell);
@@ -162,6 +173,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case "containers/0" -> FluidContainers.containerHandler(stack) != null;
             case "fruit_shears/0" -> true;
             case "bottles/0" -> stack.is(Items.GLASS_BOTTLE);
+            case "tree_taps/0" -> stack.is(TreeTapBlock.BLOCK.get().asItem());
             case "saplings/0", "saplings/1", "saplings/2" -> TreeProducts.isSapling(stack);
             default -> false;
         };
@@ -197,6 +209,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     @Override
     public boolean canStart(ProcessorState state, ProcessorMachine host) {
         return !state.get(bird).equals(BlockPos.ZERO) || !state.get(next).equals(BlockPos.ZERO)
+            || !host.resources().items("beak").peek(0).isEmpty()
             || host.resources().energy("energy").stored() >= ACTION_FE;
     }
 
@@ -258,12 +271,32 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             resetRoute();
             syncFlight(host);
         }
+        // The inventory survives a reload even when the transient target and path do not.
+        var cargo = host.resources().items("beak").peek(0);
+        if (!cargo.isEmpty() && (target == null || target.job == Job.RETURN)) {
+            if (at.equals(dock)) {
+                resetRoute();
+                if (!ArboristHarvest.unloadBucket(host.resources(), state.get(partialSap))) return ProcessState.BLOCKED;
+                state.set(partialSap, 0);
+                state.set(bucket, Bucket.NONE);
+                syncFlight(host);
+                return ProcessState.RUNNING;
+            }
+            if (target == null) target = new Target(Job.RETURN, dock);
+        }
         if (target == null) {
             if (time % 100 == 0) retryAfter.values().removeIf(expiry -> expiry <= time);
             if (powered && !state.get(tree).isEmpty()) target = cutTarget(level, bounds);
             while (powered && target == null && !collection.isEmpty()) {
                 var candidate = collection.removeFirst();
-                if (enabled(host, candidate.job) && rootInRange(candidate, bounds)) target = candidate;
+                if (!enabled(host, candidate.job) || !rootInRange(candidate, bounds)) continue;
+                if (candidate.job == Job.COLLECT) {
+                    if (!at.equals(dock) || !level.hasChunkAt(candidate.pos)
+                            || !(level.getBlockEntity(candidate.pos) instanceof TreeTapEntity tap) || !tap.ready(level)
+                            || !ArboristHarvest.sendBucket(host.resources(), tap.amount())) continue;
+                    state.set(bucket, Bucket.EMPTY);
+                }
+                target = candidate;
             }
             if (target == null && !at.equals(dock)) target = available(level, Job.RETURN, dock);
             if (target == null) {
@@ -355,6 +388,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case CUT, CUT_LEAF -> variables.get(cutting) != 0 && inventory.items("tools").free(0) > 0;
             case PICK -> variables.get(cutting) == 0 && variables.get(fruit) != 0 && inventory.items("tools").free(1) > 0;
             case TAP -> variables.get(cutting) == 0 && variables.get(sap) != 0 && inventory.items("tools").free(2) > 0;
+            case COLLECT -> sustainable() || collectionEnabled() && variables.get(sap) != 0;
+            case INSTALL -> sustainable() && inventory.items("tools").free(5) > 0;
+            case RECOVER -> sustainable();
             case HIVE -> variables.get(cutting) == 0 && hiveProduct(host) != null;
             case RETURN -> true;
         };
@@ -432,7 +468,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         if (!level.hasChunkAt(pos)) return;
         boolean cut = enabled(host, Job.CUT), tap = enabled(host, Job.TAP), pick = enabled(host, Job.PICK);
         boolean tendHives = enabled(host, Job.HIVE);
-        if (!cut && !tap && !pick && !tendHives) return;
+        if (!sustainable() && !cut && !tap && !pick && !tendHives) return;
         for (int y = 0; y < area.height(); y++) {
             var cell = pos.above(y);
             if (level.isOutsideBuildHeight(cell)) continue;
@@ -440,7 +476,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (state.isAir()) continue;
             // A trunk only needs one inspection, at its lowest in-range log.
             if (TreeVisit.trunk(state) && level.getBlockState(cell.below()).is(state.getBlock())) continue;
-            if (cut) {
+            if (sustainable()) {
+                if (TreeVisit.trunk(state) && selectSustainable(level, cell, cut)) return;
+            } else if (cut) {
                 var kinds = TreeProducts.forLog(state);
                 if (!kinds.isEmpty() && selectCut(level, cell, kinds)) return;
                 if (TreeProducts.forDecayingLeaf(state) != null) {
@@ -465,34 +503,73 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         }
     }
 
+    private boolean selectSustainable(ServerLevel level, BlockPos stump, boolean canCut) {
+        var site = TapSite.inspect(level, stump);
+        if (site.remaining() < 0) return false;
+        visitRoot = stump;
+        if (queueCollection(level, site.taps())) return true;
+        if (site.remaining() > 0) {
+            if (!site.taps().isEmpty() || !enabled(machine, Job.INSTALL)) return false;
+            var mount = site.mounts().keySet().stream()
+                .filter(p -> available(level, Job.INSTALL, p) != null)
+                .min(Comparator.comparingDouble(p -> p.distSqr(machine.position())));
+            if (mount.isEmpty()) return false;
+            collection.addLast(new Target(Job.INSTALL, mount.get()));
+            return true;
+        }
+        for (var pos : site.taps()) {
+            var job = available(level, Job.RECOVER, pos);
+            if (job != null && level.getBlockEntity(pos) instanceof TreeTapEntity tap && tap.amount() == 0) {
+                collection.addLast(job);
+                return true;
+            }
+        }
+        return canCut && site.readyToCut() && selectCut(level, stump, TreeProducts.forLog(level.getBlockState(stump)));
+    }
+
+    private boolean queueCollection(ServerLevel level, List<BlockPos> taps) {
+        for (var point : taps) {
+            var candidate = available(level, Job.COLLECT, point);
+            if (candidate != null && level.getBlockEntity(point) instanceof TreeTapEntity tap && tap.ready(level)
+                    && ArboristHarvest.canSendBucket(machine.resources(), tap.amount())) {
+                collection.addLast(candidate);
+                return true;
+            }
+        }
+        return false;
+    }
+
     private boolean selectCut(ServerLevel level, BlockPos stump, List<OrchardTree> kinds) {
         if (available(level, Job.CUT, stump) == null) return false;
         var saved = new ArrayList<>(variables.get(deferredCuts));
         var previous = saved.stream().filter(c -> c.root.equals(stump) && kinds.stream().anyMatch(k -> k.id().equals(c.species))).findFirst();
+        // A later sweep may reach another shaft of a paused wide tree first.
+        if (previous.isEmpty() && saved.stream().anyMatch(c -> c.bases.contains(stump) && c.blocks.contains(stump)))
+            return false;
         OrchardTree kind;
         List<BlockPos> blocks;
+        List<BlockPos> bases;
         if (previous.isPresent()) {
             var cut = previous.get();
             kind = TreeProducts.forSapling(cut.species);
             blocks = cut.blocks;
-            saved.remove(cut);
-            variables.set(deferredCuts, List.copyOf(saved));
+            bases = cut.bases.isEmpty() ? kind.legacyBases(level, stump, blocks) : cut.bases;
         } else {
-            kind = null;
-            var best = OrchardTree.Plan.EMPTY;
-            for (var candidate : kinds) {
-                var plan = candidate.plan(level, stump);
-                if (!plan.blocks().isEmpty() && (kind == null || plan.leaves() > best.leaves())) {
-                    best = plan;
-                    kind = candidate;
-                }
-            }
-            if (kind == null) return false;
-            blocks = best.blocks();
+            var selected = OrchardTree.select(level, stump, kinds);
+            if (selected == null) return false;
+            kind = selected.kind();
+            blocks = selected.plan().blocks();
+            bases = selected.plan().bases();
+        }
+        if (sustainable() && !canReplant(level, kind, bases, blocks)) return false;
+        if (previous.isPresent()) {
+            saved.remove(previous.get());
+            variables.set(deferredCuts, List.copyOf(saved));
         }
         variables.set(root, stump);
         variables.set(species, kind.id());
         variables.set(tree, blocks);
+        variables.set(treeBases, bases);
         failedCuts.clear();
         blockedApproaches.clear();
         return true;
@@ -501,8 +578,10 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
     private void selectProducts(ServerLevel level, BlockPos stump, boolean tap, boolean pick, boolean tendHives) {
         var visit = TreeVisit.inspect(level, stump);
         visitRoot = stump;
-        if (tap && SapCooldowns.in(level).ready(stump, level.getGameTime())) {
-            for (var point : visit.taps()) {
+        if (tap && queueCollection(level, visit.taps())) return;
+        if (tap && !visit.bareLogs().isEmpty() && SapReserves.remaining(level, stump) > 0
+                && SapCooldowns.in(level).ready(stump, level.getGameTime())) {
+            for (var point : visit.bareLogs()) {
                 var candidate = available(level, Job.TAP, point);
                 if (candidate != null) collection.addLast(candidate);
             }
@@ -521,10 +600,31 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         var stump = variables.get(root);
         var saved = new ArrayList<>(variables.get(deferredCuts));
         saved.removeIf(c -> c.root.equals(stump));
-        saved.add(new DeferredCut(stump, variables.get(species), variables.get(tree)));
+        saved.add(new DeferredCut(stump, variables.get(species), variables.get(tree), variables.get(treeBases)));
         variables.set(deferredCuts, List.copyOf(saved));
         variables.set(tree, List.of());
+        variables.set(treeBases, List.of());
         failedCuts.clear();
+    }
+
+    private boolean canReplant(ServerLevel level, OrchardTree kind, List<BlockPos> bases, List<BlockPos> blocks) {
+        int needed = 0;
+        for (var block : blocks) {
+            if (!level.hasChunkAt(block)) return false;
+            if (!kind.trunk(level.getBlockState(block))) continue;
+            if (SapReserves.placedLog(level, block)) return false;
+            if (!bases.contains(block)) continue;
+            if (!kind.sapling().defaultBlockState().canSurvive(level, block) || !SapReserves.exhaustedBase(level, block))
+                return false;
+            needed++;
+        }
+        var inventory = machine.resources();
+        for (var name : List.of("saplings", "seed_reserve", "output")) {
+            var group = inventory.items(name);
+            for (int slot = 0; slot < group.size(); slot++)
+                if (group.peek(slot).is(kind.sapling().asItem())) needed -= group.free(slot);
+        }
+        return needed <= 0;
     }
 
     private Target cutTarget(ServerLevel level, AABB bounds) {
@@ -534,7 +634,18 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             suspendCut();
             return null;
         }
-        if (kind == null || !kind.trunk(level.getBlockState(stump))) { variables.set(tree, List.of()); return null; }
+        if (kind == null || !kind.trunk(level.getBlockState(stump))) {
+            variables.set(tree, List.of());
+            variables.set(treeBases, List.of());
+            return null;
+        }
+        if (variables.get(treeBases).isEmpty())
+            variables.set(treeBases, kind.legacyBases(level, stump, variables.get(tree)));
+        if (sustainable() && (!TapSite.inspect(level, stump).readyToCut()
+                || !canReplant(level, kind, variables.get(treeBases), variables.get(tree)))) {
+            suspendCut();
+            return null;
+        }
         return new Target(Job.CUT, stump);
     }
 
@@ -565,22 +676,26 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             if (!kind.canopy(level.getBlockState(cutApproach)) || !pending.remove(cutApproach)) return true;
             pending.addFirst(cutApproach);
         }
-        int seeds = 1;
-        if (variables.get(cutting) == 1 && kind.timber().wideTrunk())
-            seeds = (int)pending.stream().filter(p -> kind.plantingSite(level, p, stump)).limit(4).count();
+        var bases = variables.get(treeBases);
+        boolean replant = variables.get(cutting) == 1 || sustainable();
+        int seeds = replant ? (int)bases.stream().filter(pending::contains).count() : 0;
         int attempts = 0;
         for (var it = pending.iterator(); it.hasNext() && attempts < BLOCKS_PER_CUT_PECK;) {
             var pos = it.next();
             if (pos.equals(stump) && pending.size() > 1) break;
             if (failedCuts.contains(pos) || !level.hasChunkAt(pos)) continue;
             var block = level.getBlockState(pos);
-            if (!kind.trunk(block) && !kind.canopy(block)) {
+            boolean base = bases.contains(pos);
+            boolean trunk = kind.trunk(block);
+            if ((!trunk && (base || !kind.canopy(block)))
+                    || (sustainable() && !base && trunk && kind.rooted(level, pos))) {
+                // A missing stump or a newly rooted neighbor is no longer part of this harvest.
                 it.remove();
                 continue;
             }
             if (!enabled(host, Job.CUT) || host.resources().energy("energy").stored() < ACTION_FE) break;
             attempts++;
-            if (ArboristHarvest.cut(level, host, pos, stump, block, kind, variables.get(cutting) == 1, seeds)) {
+            if (ArboristHarvest.cut(level, host, pos, base, block, kind, replant, seeds, sustainable())) {
                 it.remove();
                 blockedApproaches.clear();
             } else {
@@ -588,6 +703,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             }
         }
         variables.set(tree, List.copyOf(pending));
+        if (pending.isEmpty()) variables.set(treeBases, List.of());
         // An inaccessible block keeps the stump and the unfinished plan for a later visit.
         return pending.isEmpty() || attempts > 0;
     }
@@ -596,13 +712,34 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         if (visitRoot == null || !level.hasChunkAt(visitRoot)
             || !visitRoot.equals(TreeVisit.collectingRoot(level, visitRoot, level.getBlockState(visitRoot)))) return false;
         var visit = TreeVisit.inspect(level, visitRoot);
-        return (job == Job.TAP ? visit.taps() : visit.fruits()).contains(pos);
+        return switch (job) {
+            case TAP -> visit.bareLogs().contains(pos);
+            case PICK -> visit.fruits().contains(pos);
+            default -> false;
+        };
     }
 
     private boolean work(ServerLevel level, ProcessorMachine host, AABB bounds) {
         var pos = target.pos;
         var state = level.getBlockState(pos);
         switch (target.job) {
+            case INSTALL, RECOVER -> {
+                if (visitRoot == null || !level.hasChunkAt(visitRoot)) return false;
+                var site = TapSite.inspect(level, visitRoot);
+                if (target.job == Job.RECOVER)
+                    return site.remaining() == 0 && site.taps().contains(pos) && ArboristHarvest.recoverTap(level, host, pos);
+                var face = site.mounts().get(pos);
+                return face != null && site.taps().isEmpty() && ArboristHarvest.installTap(level, host, pos, face);
+            }
+            case COLLECT -> {
+                if (visitRoot == null || !TapSite.inspect(level, visitRoot).taps().contains(pos)) return false;
+                int amount = ArboristHarvest.collectTap(level, host, pos);
+                if (amount <= 0) return false;
+                variables.set(partialSap, amount < TreeTapEntity.CAPACITY ? amount : 0);
+                variables.set(bucket, Bucket.FULL);
+                syncFlight(host);
+                return true;
+            }
             case PICK -> {
                 if (!belongsToVisit(level, pos, Job.PICK)) return false;
                 var rule = state.getBlockHolder().getData(TreeProducts.FRUIT);
@@ -613,7 +750,7 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
                 var rule = state.getBlockHolder().getData(TreeProducts.SAP);
                 var cooldowns = SapCooldowns.in(level);
                 if (rule == null || !belongsToVisit(level, pos, Job.TAP)
-                    || !cooldowns.ready(visitRoot, level.getGameTime()) || !ArboristHarvest.tap(level, host, pos, rule)) return false;
+                    || !cooldowns.ready(visitRoot, level.getGameTime()) || !ArboristHarvest.tap(level, host, pos, visitRoot, rule)) return false;
                 collection.removeIf(candidate -> candidate.job == Job.TAP);
                 cooldowns.setUntil(visitRoot, level.getGameTime() + rule.cooldown());
                 return true;
@@ -623,8 +760,8 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             }
             case CUT_LEAF -> {
                 var kind = TreeProducts.forDecayingLeaf(state);
-                return kind != null && kind.detached(level, pos) && ArboristHarvest.cut(level, host, pos, null, state,
-                    kind, variables.get(cutting) == 1, kind.timber().wideTrunk() ? 4 : 1);
+                return kind != null && kind.detached(level, pos) && ArboristHarvest.cut(level, host, pos, false, state,
+                    kind, variables.get(cutting) == 1, kind.timber().wideTrunk() ? 4 : 1, false);
             }
             case HIVE -> {
                 if (visitRoot == null || !level.hasChunkAt(visitRoot)

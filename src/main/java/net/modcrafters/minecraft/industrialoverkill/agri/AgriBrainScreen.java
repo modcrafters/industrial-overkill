@@ -23,16 +23,19 @@ public final class AgriBrainScreen {
     public static void register() {
         ScreenTags.GLOBAL.register(new QName("https://moddev.zone/industrial-overkill/screen", "hinted-slot"),
             ScreenTag.element(HintedSlot.class, xml -> new HintedSlot(xml.common(), xml.integer("index"),
-                BuiltInRegistries.ITEM.getOptional(xml.id("item").orElseThrow())
-                    .orElseThrow(() -> xml.error("Unknown hint item " + xml.attribute("item")))))
+                xml.id("item").orElseThrow()))
                 .attribute("index", ScreenAttribute.required("xs:nonNegativeInteger"))
                 .attribute("item", ScreenAttribute.required("xs:string")).group("slots").build());
     }
 
     public static class HintedSlot extends ItemSlotElement {
-        private final Item sample;
+        private final ResourceLocation sample;
 
         protected HintedSlot(Common common, int index, Item sample) {
+            this(common, index, BuiltInRegistries.ITEM.getKey(sample));
+        }
+
+        private HintedSlot(Common common, int index, ResourceLocation sample) {
             super(common, index, SlotKind.NORMAL, new Appearance(SlotSize.NORMAL, Optional.empty(), Optional.empty(),
                 ResourceLocation.parse("mmdlib:slot"), .25f));
             this.sample = sample;
@@ -40,7 +43,9 @@ public final class AgriBrainScreen {
 
         @Override
         public ItemStack hint(ScreenHost host, String inventory) {
-            return sample.getDefaultInstance();
+            // Screen definitions load before modded items such as Tree Taps are registered.
+            return BuiltInRegistries.ITEM.getOptional(sample).orElseThrow(
+                () -> new IllegalArgumentException("Unknown hint item " + sample)).getDefaultInstance();
         }
     }
 

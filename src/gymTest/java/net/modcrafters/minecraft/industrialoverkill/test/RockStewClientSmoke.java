@@ -9,6 +9,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.client.renderer.LightTexture;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.Sheets;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.core.BlockPos;
@@ -36,6 +37,8 @@ import net.neoforged.neoforge.client.model.IQuadTransformer;
 import net.neoforged.neoforge.client.NeoForgeRenderTypes;
 import net.neoforged.neoforge.client.model.data.ModelData;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
+import net.modcrafters.minecraft.industrialoverkill.arborist.TreeTapBlock;
+import net.modcrafters.minecraft.industrialoverkill.arborist.TreeTapEntity;
 import zone.moddev.mc.lib.MMDLib;
 import zone.moddev.mc.lib.gui.client.MachineScreen;
 import zone.moddev.mc.lib.gui.runtime.ScreenRuntime;
@@ -128,6 +131,8 @@ public final class RockStewClientSmoke {
                 stage = 1;
                 frames = 0;
             } else if (stage == 1) {
+                // The tap rendering check samples a drop that started 20 ticks ago.
+                if (mc.level.getGameTime() < 20) return;
                 var model = mc.getBlockRenderer().getBlockModel(mc.level.getBlockState(POS));
                 check(model != mc.getModelManager().getMissingModel(), "Block model baked");
                 check(!model.getParticleIcon().contents().name().getPath().equals("missingno"), "Texture resolved");
@@ -202,12 +207,15 @@ public final class RockStewClientSmoke {
                     }
                 }
                 checkSewerLighting(mc);
+                checkDryTreeModels(mc);
                 checkFrontDisplay(mc, "agri_brain", "agricultural/agri_brain", RenderType.cutout(), null,
                     java.util.Map.of("processors.agri.status", "RUNNING"));
                 checkFrontDisplay(mc, "fertilizer_maker", "agricultural/fertilizer_maker", RenderType.cutout(), null,
                     java.util.Map.of("processors.maker.status", "RUNNING"));
                 checkFrontDisplay(mc, "sewage_filter", "ranching/sewage_filter", RenderType.cutout(), null,
                     java.util.Map.of("processors.filter.running", true));
+                checkFrontDisplay(mc, "polymerizer", "resource/polymerizer", RenderType.cutout(), null,
+                    java.util.Map.of("processors.press.running", true));
                 checkFrontDisplay(mc, "honest_sewer", "ranching/honest_sewer", RenderType.translucent(), Direction.NORTH,
                     java.util.Map.of("processors.sewer.powered", true));
                 shot("rock-stew-factory-in-game.png");
@@ -455,6 +463,79 @@ public final class RockStewClientSmoke {
                 for (int i = 0; i < mesh.drawState().vertexCount(); i++)
                     check(data.getInt(i * unlit.format().getVertexSize() + uv2) == LightTexture.FULL_BRIGHT,
                         "Working product emits full-bright vertices");
+            }
+        }
+    }
+
+    private static void checkDryTreeModels(Minecraft mc) {
+        var atlas = mc.getTextureAtlas(net.minecraft.world.inventory.InventoryMenu.BLOCK_ATLAS);
+        for (String sprite : java.util.List.of("bark_faded", "bark_cracked", "bark_dry", "dry_leaf", "tap_warning")) {
+            var id = ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "block/" + sprite);
+            check(atlas.apply(id).contents().name().equals(id), "Missing tree sprite " + sprite);
+        }
+        var renderer = mc.getBlockRenderer();
+        for (var block : java.util.List.of(Blocks.OAK_LOG, Blocks.OAK_LEAVES))
+            check(renderer.getBlockModel(block.defaultBlockState()) instanceof net.modcrafters.minecraft.industrialoverkill.client.DryingTreeModel,
+                "Tree stage model installed for " + block);
+        var tap = BuiltInRegistries.BLOCK.get(ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "tree_tap"));
+        for (var state : tap.getStateDefinition().getPossibleStates()) {
+            var quads = renderer.getBlockModel(state).getQuads(state, null, RandomSource.create(1), ModelData.EMPTY, null);
+            var lights = quads.stream().filter(q -> q.getSprite().contents().name().getPath().equals("block/tap_warning")).toList();
+            boolean dry = state.getValue(TreeTapBlock.DRY);
+            check(dry == !lights.isEmpty() && lights.stream().allMatch(RockStewClientSmoke::fullBright),
+                "Only exhausted trees show an emissive warning at every tap orientation and fill level");
+            for (var quad : quads) {
+                if (quad.getDirection() != Direction.UP) continue;
+                var v = quad.getVertices();
+                float y = Float.intBitsToFloat(v[1]) * 16;
+                if (y <= 3 || y > 8.5f) continue;
+                int opposite = 2 * IQuadTransformer.STRIDE;
+                float x = (Float.intBitsToFloat(v[0]) + Float.intBitsToFloat(v[opposite])) * 8;
+                float z = (Float.intBitsToFloat(v[2]) + Float.intBitsToFloat(v[opposite + 2])) * 8;
+                check(Math.abs(x - 8) >= 3.5f || Math.abs(z - 8) >= 3.5f, "No baked lid over the sap");
+            }
+        }
+        checkTapSurface(mc, TreeTapBlock.entityType().create(POS, tap.defaultBlockState()));
+    }
+
+    private static void checkTapSurface(Minecraft mc, TreeTapEntity tap) {
+        var renderer = mc.getBlockEntityRenderDispatcher().getRenderer(tap);
+        var sheet = Sheets.translucentCullBlockSheet();
+        var registry = mc.level.registryAccess();
+        tap.setLevel(mc.level);
+        for (int amount : new int[]{0, 1, 500, TreeTapEntity.CAPACITY, 3, 0}) {
+            var tag = tap.getUpdateTag(registry);
+            tag.putInt("Sap", amount);
+            int age = amount == 500 ? 10 : amount == 3 ? 20 : 2;
+            tag.putLong("DripTick", mc.level.getGameTime() - age);
+            tap.loadWithComponents(tag, registry);
+            try (var storage = new ByteBufferBuilder(4096)) {
+                var vertices = new BufferBuilder(storage, sheet.mode(), sheet.format());
+                renderer.render(tap, 0, new PoseStack(), layer -> vertices, 0, OverlayTexture.NO_OVERLAY);
+                try (var mesh = vertices.build()) {
+                    if (amount == 0) {
+                        check(mesh == null, "An empty tap has no sap surface after pickup");
+                        continue;
+                    }
+                    check(mesh != null, "A loaded tap has a sap surface");
+                    var data = mesh.vertexBuffer();
+                    float y = data.getFloat(Float.BYTES) * 16;
+                    check(Math.abs(y - (3 + 5.1f * amount / TreeTapEntity.CAPACITY)) < .1f,
+                        "Sap height follows the buffer from the first drip to just below the rim");
+                    int count = mesh.drawState().vertexCount();
+                    if (amount == TreeTapEntity.CAPACITY || amount == 3) {
+                        check(count == 4, "Full taps and expired drips show only the surface");
+                    } else {
+                        check(count > 4, "An active tap forms a sap drop");
+                        float top = 0;
+                        for (int i = 4; i < count; i++) {
+                            float h = data.getFloat(i * sheet.format().getVertexSize() + Float.BYTES) * 16;
+                            check(h >= y - .001f && h <= 9.501f, "Drop stays between the spout and sap");
+                            top = Math.max(top, h);
+                        }
+                        check(age == 2 ? top >= 9.499f : top < 9, "The bead hangs from the spout before falling");
+                    }
+                }
             }
         }
     }

@@ -1,0 +1,21 @@
+{
+  "textures": {"particle":"#lens","lens":"industrial_overkill:block/tap_warning","bezel":"minecraft:block/polished_deepslate"},
+  "elements": [
+    {
+      "from":[6,10,6],"to":[10,12.5,6.5],
+      "faces":{"north":{"texture":"#bezel"},"east":{"texture":"#bezel"},"west":{"texture":"#bezel"},"up":{"texture":"#bezel"},"down":{"texture":"#bezel"}}
+    },
+    {
+      "from":[6.5,10.25,5.5],"to":[9.5,12.25,6],
+      "shade":false,
+      "neoforge_data":{"block_light":15,"sky_light":15,"ambient_occlusion":false},
+      "faces":{
+        "north":{"texture":"#lens","uv":[0,0,16,16]},
+        "east":{"texture":"#lens","uv":[0,0,3,16]},
+        "west":{"texture":"#lens","uv":[13,0,16,16]},
+        "up":{"texture":"#lens","uv":[0,0,16,3]},
+        "down":{"texture":"#lens","uv":[0,13,16,16]}
+      }
+    }
+  ]
+}

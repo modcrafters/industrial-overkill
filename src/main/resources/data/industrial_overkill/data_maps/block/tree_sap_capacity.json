@@ -1,0 +1,13 @@
+{
+  "values": {
+    "minecraft:birch_log": 4000,
+    "minecraft:spruce_log": 8000,
+    "minecraft:jungle_log": 16000,
+    "minecraft:oak_log": 8000,
+    "minecraft:dark_oak_log": 24000,
+    "minecraft:cherry_log": 6000,
+    "minecraft:mangrove_log": 12000,
+    "minecraft:mangrove_roots": 12000,
+    "minecraft:acacia_log": 10000
+  }
+}

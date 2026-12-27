@@ -39,6 +39,8 @@ import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMachineEntity> {
     private static final ModelResourceLocation BIRD = ModelResourceLocation.standalone(FarmSupplies.id("block/mechanical_woodpecker"));
     private static final ModelResourceLocation WING = ModelResourceLocation.standalone(FarmSupplies.id("block/woodpecker_wing"));
+    private static final ModelResourceLocation BUCKET = ModelResourceLocation.standalone(FarmSupplies.id("block/woodpecker_bucket"));
+    private static final ModelResourceLocation SAP = ModelResourceLocation.standalone(FarmSupplies.id("block/woodpecker_sap"));
     private final WeakHashMap<DefinedMachineEntity, Attitude> attitudes = new WeakHashMap<>();
 
     private static final class Attitude {
@@ -118,6 +120,8 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
     public static void models(ModelEvent.RegisterAdditional event) {
         event.register(BIRD);
         event.register(WING);
+        event.register(BUCKET);
+        event.register(SAP);
     }
 
     @SubscribeEvent
@@ -169,6 +173,17 @@ public final class WoodpeckerRenderer implements BlockEntityRenderer<DefinedMach
         pose.scale(.6f, .6f, .6f);
         pose.translate(-.5, -.5, -.5);
         draw(BIRD, pose, buffers, lightAtBird, overlay);
+        if (flight.bucket() != ArboristProcessor.Bucket.NONE) {
+            pose.pushPose();
+            // Pivot at the gold beak tip. The handle follows the head while the pail hangs upright.
+            pose.translate(.5, 10.5 / 16, 15.75 / 16);
+            float swing = stopped ? 0 : (float)Math.sin(time * .65) * 7 * lift;
+            pose.mulPose(Axis.XP.rotationDegrees(swing - attitude.pitch - nod));
+            pose.translate(-.5, -15.5 / 16, -.5);
+            draw(BUCKET, pose, buffers, lightAtBird, overlay);
+            if (flight.bucket() == ArboristProcessor.Bucket.FULL) draw(SAP, pose, buffers, lightAtBird, overlay);
+            pose.popPose();
+        }
         for (int side : new int[]{-1, 1}) {
             pose.pushPose();
             pose.translate((8 + side * 3) / 16d, 9 / 16d, 7 / 16d);

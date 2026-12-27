@@ -1,0 +1,4 @@
+<recipe-grid width="155" pitch="20" top="2"
+             input-x="36" input-columns="2" output-x="102" output-columns="1"
+             item-slot="mmdlib:slot" fluid-slot="mmdlib:slot"
+             arrow="mmdlib:progress_arrow" arrow-x="81" arrow-y="4" arrow-width="12" arrow-height="12"/>

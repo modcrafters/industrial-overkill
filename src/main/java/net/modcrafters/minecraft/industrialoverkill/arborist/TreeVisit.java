@@ -10,13 +10,15 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.BeehiveBlock;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 
 /** A collecting visit follows one vertical trunk and the products attached to it. */
-record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
+record TreeVisit(BlockPos root, List<BlockPos> bareLogs, List<BlockPos> taps, List<BlockPos> fruits) {
     static boolean trunk(BlockState state) {
-        return state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty() || state.getBlockHolder().getData(TreeProducts.SAP) != null;
+        return state.is(BlockTags.LOGS) || !TreeProducts.forLog(state).isEmpty()
+            || state.getBlockHolder().getData(TreeProducts.TAP_TICKS_PER_MB) != null;
     }
 
     private static boolean sameWood(BlockState base, BlockState other) {
@@ -42,25 +44,35 @@ record TreeVisit(BlockPos root, List<BlockPos> taps, List<BlockPos> fruits) {
     }
 
     static TreeVisit inspect(Level level, BlockPos root) {
+        var bareLogs = new ArrayList<BlockPos>();
         var taps = new ArrayList<BlockPos>();
         var fruits = new ArrayList<BlockPos>();
         var base = level.getBlockState(root);
-        if (!trunk(base)) return new TreeVisit(root, List.of(), ripe(base) ? List.of(root) : List.of());
-        boolean rooted = level.getBlockState(root.below()).is(BlockTags.DIRT) || TreeProducts.forLog(base).stream().anyMatch(t -> t.rooted(level, root));
+        if (!trunk(base)) return new TreeVisit(root, List.of(), List.of(), ripe(base) ? List.of(root) : List.of());
+        boolean bareBirch = base.is(Blocks.BIRCH_LOG) && (level.getBlockState(root.below()).is(BlockTags.DIRT)
+            || TreeProducts.forLog(base).stream().anyMatch(tree -> tree.rooted(level, root)));
         for (int height = 0; height < OrchardTree.MAX_TREE_BLOCKS; height++) {
             var log = root.above(height);
             if (level.isOutsideBuildHeight(log) || !sameWood(base, level.getBlockState(log))) break;
             var state = level.getBlockState(log);
-            if (rooted && state.getBlockHolder().getData(TreeProducts.SAP) != null) taps.add(log);
+            if (bareBirch && state.is(Blocks.BIRCH_LOG) && state.getBlockHolder().getData(TreeProducts.SAP) != null)
+                bareLogs.add(log);
             if (ripe(state)) fruits.add(log);
             for (var side : Direction.Plane.HORIZONTAL) {
                 var pos = log.relative(side);
-                if (!level.hasChunkAt(pos)) continue;
+                if (!level.hasChunkAt(pos)) {
+                    // A tap on an unloaded face must not enable a second, bare-log harvest.
+                    if (height < 2) bareBirch = false;
+                    continue;
+                }
                 var product = level.getBlockState(pos);
+                if (height < 2 && product.getBlock() instanceof TreeTapBlock
+                        && product.getValue(TreeTapBlock.FACING) == side && product.canSurvive(level, pos))
+                    taps.add(pos);
                 if (ripe(product) && attached(product, side)) fruits.add(pos);
             }
         }
-        return new TreeVisit(root, taps, fruits);
+        return new TreeVisit(root, bareBirch && taps.isEmpty() ? bareLogs : List.of(), taps, fruits);
     }
 
     private static boolean attached(BlockState state, Direction fromLog) {

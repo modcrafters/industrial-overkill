@@ -1,0 +1,6 @@
+{
+  "textures": {"particle":"#sap","sap":"minecraft:block/yellow_terracotta","glint":"minecraft:block/gold_block"},
+  "elements": [
+    {"from":[5.5,4,3.625],"to":[10.5,5,3.85],"faces":{"north":{"texture":"#sap"},"east":{"texture":"#sap"},"south":{"texture":"#sap"},"west":{"texture":"#sap"},"up":{"texture":"#sap"},"down":{"texture":"#sap"}}}
+  ]
+}

@@ -18,20 +18,29 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddPackFindersEvent;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BeehiveBlock;
 import net.minecraft.world.level.block.CocoaBlock;
 import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristModeButton;
 import net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor;
 import net.modcrafters.minecraft.industrialoverkill.arborist.BirdRoute;
+import net.modcrafters.minecraft.industrialoverkill.arborist.SapReserves;
+import net.modcrafters.minecraft.industrialoverkill.arborist.SapStage;
+import net.modcrafters.minecraft.industrialoverkill.arborist.TreeTapBlock;
+import net.modcrafters.minecraft.industrialoverkill.arborist.TreeTapEntity;
 import net.modcrafters.minecraft.industrialoverkill.arborist.WoodpeckerFlight;
 import net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmFluids;
@@ -406,6 +415,14 @@ public final class ArboristTests {
             require(fruitButton.snapshot(rig).orElseThrow().value().equals(0), "Fruit displays Off while cutting");
             mode(h, rig, "cutting_0");
             require(fruitButton.snapshot(rig).orElseThrow().value().equals(1), "Fruit preference returns after cutting");
+            var sapButton = (ArboristModeButton) screen.find("sap_mode").orElseThrow();
+            mode(h, rig, "sap_0");
+            mode(h, rig, "cutting_3");
+            require(sapButton.snapshot(rig).orElseThrow().value().equals(1)
+                    && fruitButton.snapshot(rig).orElseThrow().value().equals(0),
+                "Sustainable Exploitation automatically enables only sap collection");
+            mode(h, rig, "cutting_0");
+            require(sapButton.snapshot(rig).orElseThrow().value().equals(0), "Restore the previous sap preference");
             var click = ElementActions.CLICK;
             var reply = menu.elementAction(player, new ScreenNetwork.Widget(menu.containerId, menu.sessionId(),
                 menu.elements.indexOf(fruitButton), 1, click.id(), click.encode(player.registryAccess(), new ElementActions.Click(0, 0, 0))));
@@ -421,6 +438,8 @@ public final class ArboristTests {
         var axe = new ItemStack(Items.IRON_AXE);
         var shears = new ItemStack(Items.SHEARS);
         require(!tools.isItemValid(0, axe) && tools.isItemValid(1, shears), "No cutting closes only the axe slot");
+        require(tools.isItemValid(5, new ItemStack(BuiltInRegistries.ITEM.get(FarmSupplies.id("tree_tap")))),
+            "The sixth tool slot accepts Tree Taps");
         mode(h, rig, "cutting_1");
         require(tools.isItemValid(0, axe) && !tools.isItemValid(0, shears) && !tools.isItemValid(4, shears) && !tools.isItemValid(5, axe)
             && tools.isItemValid(1, shears), "One shared shears input in cutting mode");
@@ -497,8 +516,394 @@ public final class ArboristTests {
         h.runAtTickTime(800, () -> {
             var fluid = rig.fluids.getFluidInTank(0);
             require(fluid.is(FarmFluids.BIRCH_SAP.source) && fluid.getAmount() == 1000, "One tap fills the output tank");
+            require(SapReserves.remaining(level, trunk) == 3000, "Bare birch draws from the same four-bucket reserve");
             require(rig.items.inventory("tools").getStackInSlot(2).is(Items.BUCKET)
                 && rig.energy.stored() == 200 && level.getBlockState(trunk).is(Blocks.BIRCH_LOG), "Keep the bucket and respect recovery");
+            h.succeed();
+        });
+    }
+
+    private static TreeTapEntity mountTap(GameTestHelper h, BlockPos stump, Block log, int height) {
+        var level = h.getLevel();
+        level.setBlockAndUpdate(stump.below(), Blocks.DIRT.defaultBlockState());
+        for (int i = 0; i < 3; i++) level.setBlockAndUpdate(stump.above(i), log.defaultBlockState());
+        var state = BuiltInRegistries.BLOCK.get(FarmSupplies.id("tree_tap")).defaultBlockState()
+            .setValue(BlockStateProperties.HORIZONTAL_FACING, Direction.NORTH);
+        var pos = stump.north().above(height - 1);
+        require(state.canSurvive(level, pos) && !state.canSurvive(level, stump.north().above(2))
+                && !state.canSurvive(level, stump.north().below()),
+            "The tap mounts on the first or second log only");
+        level.setBlockAndUpdate(pos, state);
+        return (TreeTapEntity) level.getBlockEntity(pos);
+    }
+
+    private static void primeTap(GameTestHelper h, TreeTapEntity tap) {
+        var registry = h.getLevel().registryAccess();
+        var saved = tap.saveWithoutMetadata(registry);
+        saved.putInt("Sap", TreeTapEntity.CAPACITY - 1);
+        tap.loadWithComponents(saved, registry);
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 550)
+    public static void tapsAccumulateBySpeciesAndSuppressBareBirch(GameTestHelper h) {
+        var rig = place(h);
+        var root = rig.getBlockPos().south(4);
+        var birch = mountTap(h, root, Blocks.BIRCH_LOG, 1);
+        var oak = mountTap(h, root.east(2), Blocks.OAK_LOG, 2);
+        rig.items.inventory("tools").setStackInSlot(2, new ItemStack(Items.BUCKET));
+        rig.energy.setStored(100);
+        h.runAtTickTime(41, () -> {
+            require(birch.amount() > 0 && oak.amount() == birch.amount() / 3,
+                "Birch fills once per tick and oak once every three ticks");
+            var birchStats = birch.readings(h.getLevel());
+            var oakStats = oak.readings(h.getLevel());
+            require(birchStats.remaining() == 4000 - birchStats.buffer()
+                    && oakStats.remaining() == 8000 - oakStats.buffer(),
+                "Both tap heights report exact live reserves before the first gauge change");
+            require(birchStats.productionRate() == 1 && oakStats.productionRate() == 1.0 / 3,
+                "The per-tap rate reflects the species interval even between drips");
+            var registries = h.getLevel().registryAccess();
+            var clientTap = (TreeTapEntity) oak.getType().create(oak.getBlockPos(), oak.getBlockState());
+            clientTap.setLevel(h.getLevel());
+            clientTap.loadWithComponents(oak.getUpdateTag(registries), registries);
+            require(clientTap.amount() == oak.amount(), "A newly tracking client sees sap below the first gauge mark");
+            require(clientTap.dripAge(0) >= 0 && clientTap.dripAge(0) == oak.dripAge(0),
+                "The visual drop keeps its original start time across client updates");
+            oak.loadWithComponents(oak.saveWithoutMetadata(registries), registries);
+            require(oak.dripAge(0) < 0, "Reloading a saved tap cannot start a phantom drip");
+        });
+        h.runAtTickTime(500, () -> {
+            require(oak.amount() == birch.amount() / 3 && birch.amount() < TreeTapEntity.CAPACITY,
+                "A partially filled tap keeps its sap and partial tick count across reload");
+            require(rig.energy.stored() == 100 && rig.fluids.getFluidInTank(0).isEmpty(),
+                "A mounted tap suppresses bare birch collection while it fills");
+            require(SapReserves.remaining(h.getLevel(), root) + birch.amount() == 4000,
+                "Each drip charges the tree exactly once");
+            h.getLevel().removeBlock(root, false);
+            require(h.getLevel().getBlockState(birch.getBlockPos()).isAir(), "Removing the supporting log detaches the tap");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void sapStressUsesOwnedCrownAndResetsAfterHarvest(GameTestHelper h) {
+        var level = h.getLevel();
+        var root = h.absolutePos(new BlockPos(2, 2, 4));
+        var neighbor = root.east(2);
+        growOak(level, root);
+        growOak(level, neighbor);
+        level.setBlockAndUpdate(root.above(3).east(), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 2));
+        var decoration = root.above(3).north();
+        level.setBlockAndUpdate(decoration, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.PERSISTENT, true));
+        var chunk = level.getChunkAt(root);
+        require(SapReserves.draw(level, root, 3999) && !SapReserves.visibleStumps(chunk).containsKey(root),
+            "Above half the tree keeps its original appearance");
+        require(SapReserves.draw(level, root, 1) && SapReserves.visibleStumps(chunk).get(root) == SapStage.FADING,
+            "Half the species capacity starts yellowing");
+        require(SapReserves.draw(level, root, 2000) && SapReserves.visibleStumps(chunk).get(root) == SapStage.LOW,
+            "One quarter starts shedding leaves");
+        require(SapReserves.draw(level, root, 2000) && SapReserves.visibleStumps(chunk).get(root) == SapStage.DRY,
+            "The last drop dries the tree");
+        var blocks = SapReserves.dryingBlocks(level, root);
+        require(blocks.contains(root) && blocks.contains(root.above(3)) && !blocks.contains(decoration)
+                && !blocks.contains(neighbor) && !blocks.contains(neighbor.above(3)),
+            "Only the depleted oak's own trunk and natural leaves change color");
+        level.setBlockAndUpdate(root, Blocks.OAK_SAPLING.defaultBlockState());
+        growOak(level, root);
+        require(!SapReserves.visibleStumps(chunk).containsKey(root), "New growth clears the dry appearance");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void dryLampTracksTheTreeEvenWhenTheTapIsFull(GameTestHelper h) {
+        var level = h.getLevel();
+        var root = h.absolutePos(new BlockPos(3, 2, 4));
+        var tap = mountTap(h, root, Blocks.BIRCH_LOG, 1);
+        primeTap(h, tap);
+        var pos = tap.getBlockPos();
+        h.runAtTickTime(10, () -> {
+            require(tap.amount() == 1000 && !level.getBlockState(pos).getValue(TreeTapBlock.DRY),
+                "A full gauge alone must leave the red lamp off");
+            require(tap.readings(level).productionRate() == 0, "A full tap stops producing even on a live tree");
+            require(tap.dripAge(0) < 0, "A full tap cannot drip");
+            require(SapReserves.draw(level, root, 3999), "Another tap exhausts the birch");
+        });
+        h.runAtTickTime(35, () -> {
+            require(level.getBlockState(pos).getValue(TreeTapBlock.DRY) && tap.amount() == 1000 && tap.remainingSap(level) == 0,
+                "The empty tree lights the red lamp without losing its final bucket");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void wideTreeSharesItsLastDropsAcrossTapsAndHeights(GameTestHelper h) {
+        var level = h.getLevel();
+        var root = h.absolutePos(new BlockPos(3, 2, 4));
+        var lower = mountTap(h, root, Blocks.DARK_OAK_LOG, 1);
+        var upper = mountTap(h, root.east(), Blocks.DARK_OAK_LOG, 2);
+        for (var base : List.of(root.south(), root.south().east())) {
+            level.setBlockAndUpdate(base.below(), Blocks.DIRT.defaultBlockState());
+            level.setBlockAndUpdate(base, Blocks.DARK_OAK_LOG.defaultBlockState());
+        }
+        require(SapReserves.draw(level, root.south(), 23995) && !SapReserves.draw(level, root, 6),
+            "A wide trunk has a single 24-bucket supply and cannot be overdrawn");
+        h.runAtTickTime(20, () -> {
+            require(lower.amount() > 0 && upper.amount() > 0 && lower.amount() + upper.amount() == 5,
+                "Both heights share the last five mB");
+            require(lower.remainingSap(level) == 0 && upper.remainingSap(level) == 0,
+                "Both taps report the same exhausted reserve with distinct partial buffers");
+            require(lower.readings(level).productionRate() == 0 && upper.readings(level).productionRate() == 0,
+                "Exhaustion stops both taps even with space in each buffer");
+            level.removeBlock(lower.getBlockPos(), false);
+            mountTap(h, root, Blocks.DARK_OAK_LOG, 1);
+            level.removeBlock(root.south(), false);
+        });
+        h.runAtTickTime(40, () -> {
+            require(level.getBlockEntity(root.north()) instanceof TreeTapEntity replacement
+                    && replacement.amount() == 0 && replacement.dripAge(0) < 0 && SapReserves.remaining(level, root.east()) == 0,
+                "Replacing a tap or breaking one shaft cannot refill the tree");
+            require(upper.dripAge(0) < 0, "A dry tree cannot keep dripping into a partially filled tap");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void placingHarvestedLogsCannotRestoreSap(GameTestHelper h) {
+        var level = h.getLevel();
+        var root = h.absolutePos(new BlockPos(3, 2, 4));
+        growOak(level, root);
+        require(SapReserves.draw(level, root, 8000), "Exhaust the original tree");
+        level.removeBlock(root, false);
+        level.setBlockAndUpdate(root, Blocks.DIRT.defaultBlockState());
+        require(SapReserves.remaining(level, root.above()) == 0, "Raising the soil cannot refresh an exhausted trunk");
+        level.removeBlock(root, false);
+        var player = h.makeMockServerPlayerInLevel();
+        player.setPos(Vec3.atCenterOf(root.north(2)));
+        var stack = new ItemStack(Items.OAK_LOG);
+        player.setItemInHand(InteractionHand.MAIN_HAND, stack);
+        var hit = new BlockHitResult(Vec3.atBottomCenterOf(root), Direction.UP, root.below(), false);
+        require(stack.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit)).consumesAction()
+                && level.getBlockState(root).is(Blocks.OAK_LOG), "Place the harvested log back on dirt");
+        require(SapReserves.remaining(level, root) < 0 && !SapReserves.draw(level, root, 1),
+            "The replacement is neither a fresh tree nor a dry tree eligible for automatic cutting");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 1250)
+    public static void sustainableRigOnlyReplantsTheDryHalfOfTwoTouchingWideTrees(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var corner = rig.getBlockPos().west(2).south();
+        for (var pos : BlockPos.betweenClosed(corner, corner.east(4).south(4)))
+            level.setBlockAndUpdate(pos.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+        var left = corner.south(2);
+        var right = left.east(2);
+        for (var pos : BlockPos.betweenClosed(left, right.east().south())) {
+            level.setBlockAndUpdate(pos, Blocks.DARK_OAK_LOG.defaultBlockState());
+            level.setBlockAndUpdate(pos.above(), Blocks.DARK_OAK_LOG.defaultBlockState());
+        }
+        mode(h, rig, "cutting_3");
+        var tools = rig.items.inventory("tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        var seeds = rig.items.inventory("saplings");
+        seeds.setStackInSlot(0, new ItemStack(Items.DARK_OAK_SAPLING, 12));
+        rig.energy.setStored(3000);
+        h.runAtTickTime(520, () -> {
+            require(seeds.getStackInSlot(0).getCount() == 12 && rig.energy.stored() == 3000,
+                "Scanning live trees and open grass must not plant anything");
+            require(SapReserves.draw(level, right, 24000), "Exhaust the right tree from the shared edge");
+            for (var pos : BlockPos.betweenClosed(left, right.east().south()))
+                require(SapReserves.remaining(level, pos) == (pos.getX() < right.getX() ? 24000 : 0),
+                    "Every shaft agrees on the same pair of disjoint 2x2 footprints");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(tools.getStackInSlot(0).getDamageValue() == 8, "Waiting for only the dry tree to be cut");
+            for (var pos : BlockPos.betweenClosed(corner, corner.east(4).south(4))) {
+                boolean trunk = pos.getZ() >= left.getZ() && pos.getZ() <= left.getZ() + 1 && pos.getX() < left.getX() + 4;
+                var expected = !trunk ? Blocks.AIR : pos.getX() < right.getX() ? Blocks.DARK_OAK_LOG : Blocks.DARK_OAK_SAPLING;
+                require(level.getBlockState(pos).is(expected), "Only the four cut bases should have saplings at " + pos);
+            }
+            require(seeds.getStackInSlot(0).getCount() == 8 && rig.energy.stored() == 2200,
+                "Exactly four matching saplings and eight cuts");
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 1000)
+    public static void sustainableRigDoesNotReplantAStumpSomeoneElseRemoved(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3);
+        growOak(level, root);
+        require(SapReserves.draw(level, root, 8000), "Exhaust the oak");
+        mode(h, rig, "cutting_3");
+        var tools = rig.items.inventory("tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var seeds = rig.items.inventory("saplings");
+        seeds.setStackInSlot(0, new ItemStack(Items.OAK_SAPLING, 4));
+        rig.energy.setStored(300);
+        h.onEachTick(() -> {
+            if (rig.energy.stored() != 0 || !level.getBlockState(root).is(Blocks.OAK_LOG)) return;
+            require(level.isEmptyBlock(root.above()), "Only the stump remains before the interruption");
+            level.removeBlock(root, false);
+            rig.energy.setStored(1000);
+        });
+        h.runAtTickTime(950, () -> {
+            require(level.isEmptyBlock(root) && seeds.getStackInSlot(0).getCount() == 4 && rig.energy.stored() == 1000,
+                "The saved stump position alone never authorizes planting on bare soil");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 1400)
+    public static void savedCutCannotTurnALowBranchIntoANewPlantingSite(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(3);
+        var branch = root.east();
+        level.setBlockAndUpdate(root.below(), Blocks.DIRT.defaultBlockState());
+        level.setBlockAndUpdate(branch.below(), Blocks.AIR.defaultBlockState());
+        for (int i = 0; i < 3; i++) level.setBlockAndUpdate(root.above(i), Blocks.SPRUCE_LOG.defaultBlockState());
+        level.setBlockAndUpdate(branch, Blocks.SPRUCE_LOG.defaultBlockState());
+        level.setBlockAndUpdate(root.above(3), Blocks.SPRUCE_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        require(SapReserves.draw(level, root, 8000), "Exhaust the single spruce");
+        mode(h, rig, "cutting_3");
+        var tools = rig.items.inventory("tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(1, new ItemStack(Items.SHEARS));
+        var seeds = rig.items.inventory("saplings");
+        seeds.setStackInSlot(0, new ItemStack(Items.SPRUCE_SAPLING, 8));
+        rig.energy.setStored(100);
+        var paused = new long[]{-1};
+        h.onEachTick(() -> {
+            if (paused[0] == -1 && level.isEmptyBlock(root.above(3))) {
+                mode(h, rig, "cutting_0");
+                rig.energy.setStored(1000);
+                paused[0] = level.getGameTime();
+            } else if (paused[0] >= 0 && level.getGameTime() - paused[0] >= 15) {
+                level.setBlockAndUpdate(branch.below(), Blocks.GRASS_BLOCK.defaultBlockState());
+                var registry = level.registryAccess();
+                rig.loadWithComponents(rig.saveWithoutMetadata(registry), registry);
+                mode(h, rig, "cutting_3");
+                paused[0] = -2;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(level.getBlockState(root).is(Blocks.SPRUCE_SAPLING), "Resume the saved harvest");
+            require(level.getBlockState(branch).is(Blocks.SPRUCE_LOG) && seeds.getStackInSlot(0).getCount() == 7,
+                "Adding soil under a branch during a pause cannot expand the saved planting sites");
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 3600)
+    public static void sustainableRigReusesTapOnlyAfterCollectingAndReplanting(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var root = rig.getBlockPos().south(4);
+        growOak(level, root);
+        require(SapReserves.draw(level, root, 7997), "Leave three mB for the first tap");
+        mode(h, rig, "sap_0");
+        mode(h, rig, "cutting_3");
+        var tools = rig.items.inventory("tools");
+        var tapItem = BuiltInRegistries.ITEM.get(FarmSupplies.id("tree_tap"));
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(2, new ItemStack(Items.BUCKET));
+        tools.setStackInSlot(5, new ItemStack(tapItem));
+        var saplings = rig.items.inventory("saplings");
+        saplings.setStackInSlot(0, new ItemStack(Items.BIRCH_SAPLING));
+        rig.energy.setStored(5000);
+        var stage = new int[1];
+        var recovered = new long[1];
+        h.onEachTick(() -> {
+            if (stage[0] == 0 && level.getBlockEntity(root.north()) instanceof TreeTapEntity) {
+                require(tools.getStackInSlot(5).isEmpty(), "Mount the supplied tap on the nearest log");
+                stage[0] = 1;
+            } else if (stage[0] == 1 && tools.getStackInSlot(5).is(tapItem)) {
+                require(level.isEmptyBlock(root.north()) && SapReserves.remaining(level, root) == 0
+                        && rig.fluids.getFluidInTank(0).getAmount() == 3 && tools.getStackInSlot(2).is(Items.BUCKET),
+                    "Collect the exact partial load and return both tools");
+                recovered[0] = level.getGameTime();
+                stage[0] = 2;
+            } else if (stage[0] == 2 && level.getGameTime() - recovered[0] > 550) {
+                require(level.getBlockState(root.above(2)).is(Blocks.OAK_LOG) && tools.getStackInSlot(0).getDamageValue() == 0,
+                    "An unmatched sapling must leave the entire dry tree standing");
+                saplings.setStackInSlot(1, new ItemStack(Items.OAK_SAPLING));
+                stage[0] = 3;
+            } else if (stage[0] == 3 && level.getBlockState(root).is(Blocks.OAK_SAPLING)) {
+                require(tools.getStackInSlot(0).getDamageValue() == 3 && saplings.getStackInSlot(0).is(Items.BIRCH_SAPLING),
+                    "Cut three logs and replant the correct species");
+                growOak(level, root);
+                stage[0] = 4;
+            } else if (stage[0] == 4 && level.getBlockEntity(root.north()) instanceof TreeTapEntity tap) {
+                require(tools.getStackInSlot(5).isEmpty() && SapReserves.remaining(level, root) + tap.amount() == 8000,
+                    "Reuse the tap on a fresh tree at the same stump");
+                h.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 650)
+    public static void woodpeckerCarriesOneBucketAndUnloadsOnlyAtThePerch(GameTestHelper h) {
+        var rig = place(h);
+        var client = (DefinedMachineEntity) rig.getType().create(rig.getBlockPos(), rig.getBlockState());
+        var dock = rig.getBlockPos().above();
+        var tap = mountTap(h, rig.getBlockPos().south(5), Blocks.OAK_LOG, 2);
+        primeTap(h, tap);
+        rig.items.inventory("tools").setStackInSlot(2, new ItemStack(Items.BUCKET));
+        rig.energy.setStored(100);
+        var stage = new int[1];
+        h.onEachTick(() -> {
+            var flight = ArboristProcessor.from(rig);
+            var cargo = rig.items.inventory("beak").getStackInSlot(0);
+            if (stage[0] == 0 && flight.bucket() == ArboristProcessor.Bucket.EMPTY) {
+                client.loadWithComponents(rig.getUpdateTag(h.getLevel().registryAccess()), h.getLevel().registryAccess());
+                require(ArboristProcessor.from(client).bucket() == ArboristProcessor.Bucket.EMPTY,
+                    "Tracking clients see the empty bucket on departure");
+                require(tap.amount() == 1000 && cargo.is(Items.BUCKET)
+                        && rig.items.inventory("tools").getStackInSlot(2).isEmpty(),
+                    "The bird takes a real bucket from the rig before draining the full tap");
+                stage[0] = 1;
+            } else if (stage[0] == 1 && flight.bucket() == ArboristProcessor.Bucket.FULL) {
+                require(flight.bird(dock).distManhattan(tap.getBlockPos()) == 1 && tap.amount() < 2
+                        && cargo.is(FarmFluids.BIRCH_SAP.bucket.get()) && rig.energy.stored() == 0
+                        && rig.fluids.getFluidInTank(0).isEmpty(),
+                    "A successful pickup spends 100 FE and leaves the sap in flight");
+                var registry = h.getLevel().registryAccess();
+                client.loadWithComponents(rig.getUpdateTag(registry), registry);
+                require(ArboristProcessor.from(client).bucket() == ArboristProcessor.Bucket.FULL,
+                    "Tracking clients see the filled bucket on return");
+                rig.loadWithComponents(rig.saveWithoutMetadata(registry), registry);
+                rig.fluids.restoreFluid(0, new FluidStack(FarmFluids.BIRCH_SAP.source.get(), 10000));
+                stage[0] = 2;
+            } else if (stage[0] == 2 && flight.bird(dock).equals(dock)) {
+                require(cargo.is(FarmFluids.BIRCH_SAP.bucket.get()) && rig.fluids.getFluidInTank(0).getAmount() == 10000,
+                    "A full tank keeps the delivery in the beak through reload and landing");
+                rig.fluids.restoreFluid(0, FluidStack.EMPTY);
+                stage[0] = 3;
+            } else if (stage[0] == 3 && cargo.isEmpty()) {
+                require(flight.bucket() == ArboristProcessor.Bucket.NONE && rig.fluids.getFluidInTank(0).getAmount() == 1000
+                        && rig.items.inventory("tools").getStackInSlot(2).is(Items.BUCKET),
+                    "The unpowered rig deposits one bucket and returns the reusable tool");
+                h.succeed();
+            }
+        });
+    }
+
+    @GameTest(template = "gym_empty", timeoutTicks = 950)
+    public static void missingTapReturnsEmptyBucketWithoutHarvestingBareOak(GameTestHelper h) {
+        var rig = place(h);
+        var tap = mountTap(h, rig.getBlockPos().south(5), Blocks.OAK_LOG, 1);
+        primeTap(h, tap);
+        rig.items.inventory("tools").setStackInSlot(2, new ItemStack(Items.BUCKET));
+        rig.energy.setStored(100);
+        h.onEachTick(() -> {
+            if (!tap.isRemoved() && ArboristProcessor.from(rig).bucket() == ArboristProcessor.Bucket.EMPTY)
+                h.getLevel().removeBlock(tap.getBlockPos(), false);
+        });
+        h.runAtTickTime(900, () -> {
+            require(tap.isRemoved() && rig.items.inventory("tools").getStackInSlot(2).is(Items.BUCKET)
+                    && rig.items.inventory("beak").getStackInSlot(0).isEmpty() && rig.energy.stored() == 100
+                    && rig.fluids.getFluidInTank(0).isEmpty(), "A vanished tap costs neither the bucket nor FE");
             h.succeed();
         });
     }

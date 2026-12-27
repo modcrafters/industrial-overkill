@@ -33,6 +33,10 @@ final class PipeCube {
     }
 
     void draw(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, int tint) {
+        draw(pose, out, sprite, tint, LightTexture.FULL_BRIGHT, OverlayTexture.NO_OVERLAY);
+    }
+
+    void draw(PoseStack.Pose pose, VertexConsumer out, TextureAtlasSprite sprite, int tint, int light, int overlay) {
         var matrix = pose.pose();
         // Only prepare sizes actually used at this LOD. Translation is already in camera space.
         if (!prepared) {
@@ -47,7 +51,7 @@ final class PipeCube {
             for (int i = 0; i < 4; i++) {
                 var offset = offsets[4 * face + i];
                 out.addVertex(x + offset.x, y + offset.y, z + offset.z, tint, i < 2 ? u0 : u1,
-                    i == 0 || i == 3 ? v0 : v1, OverlayTexture.NO_OVERLAY, LightTexture.FULL_BRIGHT, n.x, n.y, n.z);
+                    i == 0 || i == 3 ? v0 : v1, overlay, light, n.x, n.y, n.z);
             }
         }
     }

@@ -2,8 +2,9 @@
 
 NeoForge 1.21.1 / Java 21 mod using MMDLib. The entry point is
 `net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill`; the mod ID is
-`industrial_overkill`. Machines include **Animal Gym 2.0**, **Critter Courier**, and
-**Rock Stew Factory**, **Agri-Brain**, **Ranch Controller**, and the **Omnivorous Generator**.
+`industrial_overkill`. Machines include **Animal Gym 2.0**, **Critter Courier**,
+**Rock Stew Factory**, **Agri-Brain**, **Ranch Controller**, **Polymerizer**,
+and the **Omnivorous Generator**.
 
 This is a development version. MMDLib is a required, separate mod; JEI is optional.
 
@@ -271,6 +272,10 @@ the six general output slots. Players and automation can stock the column,
 and harvested saplings overflow to general output when the column fills.
 Set `"wide_trunk": true` for species that can grow from four saplings in
 a 2×2 square. Both single and wide trees can use the same definition.
+If several wide trunks touch, the rig groups their bases into non-overlapping
+2×2 squares starting at the northwest corner. The first sap draw saves which
+logs share that tree's supply. Leave a gap between single trees of a
+wide-trunk species if you want to avoid forming a 2×2 square.
 
 When species share logs, the rig chooses the definition with the most matching
 leaves. Set `"requires_leaves": true` for variants such as azalea that can
@@ -281,6 +286,105 @@ branches touch, it can inspect up to 1,024 connected blocks to determine ownersh
 The rig assigns shared branches and leaves consistently when trees are equally
 close. In cutting mode it also collects natural leaves marked for decay inside
 the work area. Before cutting a loose leaf it checks for a supporting log again.
+
+## Polymerizer
+
+Only the **Polymerizer** makes **Biodegradable Plastic Sheets**. Craft the machine
+with iron ingots in the four corners, a piston at the top, a furnace between two
+copper ingots in the middle, and redstone dust at the bottom.
+
+1. Set an Arborist Rig to **No cutting**, enable sap collection, and leave one
+   empty bucket in the collecting slot. Start with a rooted birch. It's the
+   only tree that gives sap without a Tree Tap. You can collect one bucket
+   every five minutes, up to four buckets per birch.
+   Pipe the sap into the Polymerizer's 10,000 mB tank.
+2. Feed the crop slot potatoes, wheat, or sugar cane from an Agri-Brain.
+3. Supply FE and extract sheets from the output slot. At base speed each
+   sheet takes five seconds, one crop, 250 mB of Tree Sap, and 2,000 FE.
+   One bucket makes four sheets. A full output stops new batches.
+
+The recipe drawer and optional JEI category show the active recipes. Datapacks
+can add crops to `#industrial_overkill:polymerizer_crops` or change the
+[Polymerizer recipe](src/main/resources/data/industrial_overkill/recipe/polymerizer/biodegradable_plastic_sheet.json).
+
+## Tree Tap
+
+Use your first sheet to craft a **Tree Tap**. Put two copper ingots across
+the top, a stick and a Biodegradable Plastic Sheet underneath, and a bucket
+below the sheet. Mount the tap on the side of the first or second log above
+soil, with the tree rooted inside the Arborist Rig's work area.
+
+Each tap holds 1,000 mB. Drops fall from the spout as the tap collects sap.
+Look inside the open bucket to see the sap rise, or check the front gauge
+for quarter marks. Right-click to
+see how much sap is in the tap and how much remains in the tree. With Jade
+installed, looking at a tap shows both readings in mB and that tap's average
+production in mB/t. A full tap or dry tree shows 0 mB/t. The tree reading
+turns red at zero, even if the tap still holds sap. Taps fill
+while loaded and stop when full. On birch, installing a tap replaces
+bare-log collection for that trunk.
+
+All taps on one tree draw from the same finite supply, including the four
+trunks of a 2×2 tree. Bare birch collection uses that same supply. Moving a
+tap won't refill the tree. Harvested logs placed back on dirt give no sap.
+Grow a new tree from a sapling to start with a fresh supply.
+
+Watch the crown and bark to estimate how much sap is left, even on bare birch.
+
+| Sap remaining | What you'll see |
+| --- | --- |
+| Above 50% | Normal bark and foliage |
+| 26–50% | Pale streaks on the bark and patches of yellow leaves |
+| 1–25% | Cracked bark, orange and brown leaves, and an occasional falling leaf |
+| Empty | Grey bark, a brown crown, more falling leaves, and a red light on each tap |
+
+The red light reports the **tree's** supply. The gauge can still show a full
+bucket waiting for pickup. Falling leaves are cosmetic and follow Minecraft's
+particle settings. The original log and leaf blocks keep their normal drops.
+
+| Log | Ticks per mB | Time per bucket at 20 ticks/s | Buckets per tree |
+| --- | ---: | ---: | ---: |
+| Birch | 1 | 50 seconds | 4 |
+| Spruce | 2 | 1 minute 40 seconds | 8 |
+| Jungle | 2 | 1 minute 40 seconds | 16 |
+| Oak | 3 | 2 minutes 30 seconds | 8 |
+| Dark oak | 3 | 2 minutes 30 seconds | 24 |
+| Cherry | 3 | 2 minutes 30 seconds | 6 |
+| Mangrove | 4 | 3 minutes 20 seconds | 12 |
+| Acacia | 5 | 4 minutes 10 seconds | 10 |
+
+With **No cutting** and sap collection enabled, the woodpecker flies out
+with an empty bucket, spends 100 FE to collect a full tap, and brings it
+back to the perch. Keep one bucket in the collecting slot for repeated
+deliveries to the tank. Supply extra buckets to get filled buckets in
+Tree Products. If storage fills during the return trip, the bird holds
+the delivery until there is room. When the tree runs dry, the woodpecker
+brings any partial bucket back to the tank.
+
+All trees produce the same **Tree Sap**. Existing tanks, buckets, and
+recipes keep the original `industrial_overkill:birch_sap` fluid ID.
+Datapacks can set the ticks per mB in
+[`tree_tap_ticks_per_mb`](src/main/resources/data/industrial_overkill/data_maps/block/tree_tap_ticks_per_mb.json)
+and the lifetime supply in mB in
+[`tree_sap_capacity`](src/main/resources/data/industrial_overkill/data_maps/block/tree_sap_capacity.json).
+Both values must be positive. Tappable logs without a capacity entry default to 4,000 mB.
+
+### Sustainable Exploitation™
+
+Cycle the Arborist Rig's cutting control to **Sustainable Exploitation™**.
+Put Tree Taps in the bottom-right tool slot, a bucket in the collecting
+slot, an axe in the top-left slot, and matching saplings in the sapling
+column. Supply FE and leave room for sap and timber.
+
+The woodpecker installs one tap per tree and collects even if you previously
+turned sap collection off. Once the tree is dry, it finishes collecting and
+recovers the empty taps for reuse. Spare taps go to Tree Products if the
+tool slot is full. The rig waits for an axe and enough matching saplings
+before cutting, including four saplings for a 2×2 trunk. It saves the exact
+base logs with the harvest, even across a pause or world reload. Each
+sapling replaces a base log that this rig cuts. Empty grass and stumps
+removed by someone else stay empty. The rig taps the next tree once it grows.
+Each installation, pickup, recovery, or block harvested costs 100 FE.
 
 ## Agri-Brain foundation
 

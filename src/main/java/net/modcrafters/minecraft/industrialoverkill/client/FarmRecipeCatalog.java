@@ -1,10 +1,10 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
-import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
-import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.network.chat.Component;
@@ -18,58 +18,56 @@ import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmRecipeBooks;
 import net.modcrafters.minecraft.industrialoverkill.waste.FertilizerMakerProcessor;
 import zone.moddev.mc.lib.gui.client.DrawerFactories;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import zone.moddev.mc.lib.gui.client.recipe.ProjectedRecipeCatalog;
-import zone.moddev.mc.lib.gui.client.recipe.RecipeCatalog;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeCatalog.Choice;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeCatalog.Group;
 import zone.moddev.mc.lib.gui.client.recipe.RecipeDrawer;
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
 import zone.moddev.mc.lib.machine.neoforge.MachineContent;
 
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID, bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
-public final class FarmRecipeCatalog implements RecipeCatalog {
+public final class FarmRecipeCatalog {
     public record Entry(ResourceLocation id, MachineRecipeView view) {}
 
-    private static final ProjectedRecipeCatalog<Entry> MAKER = project(FarmRecipeBooks.FERTILIZER_MAKER);
-    private static final ProjectedRecipeCatalog<Entry> FILTER = project(FarmRecipeBooks.SEWAGE_FILTER);
-    private final ProjectedRecipeCatalog<Entry> catalog;
+    private static final Map<ResourceLocation, ProjectedRecipeCatalog<Entry>> CATALOGS =
+        FarmRecipeBooks.MACHINES.stream().collect(Collectors.toUnmodifiableMap(id -> id, FarmRecipeCatalog::project));
 
-    private FarmRecipeCatalog(ResourceLocation machine) {
-        catalog = machine.equals(FarmRecipeBooks.SEWAGE_FILTER) ? FILTER : MAKER;
+    private FarmRecipeCatalog() {}
+
+    public static List<Entry> makerEntries() {
+        return CATALOGS.get(FarmRecipeBooks.FERTILIZER_MAKER).entries();
     }
 
-    public static List<Entry> makerEntries() { return MAKER.entries(); }
-
     private static ProjectedRecipeCatalog<Entry> project(ResourceLocation machine) {
-        boolean filter = machine.equals(FarmRecipeBooks.SEWAGE_FILTER);
-        return new ProjectedRecipeCatalog<>(level -> entries(filter, level),
-            filter ? Comparator.comparing(Entry::id) : (a, b) -> 0, entries -> {
+        boolean maker = machine.equals(FarmRecipeBooks.FERTILIZER_MAKER);
+        return new ProjectedRecipeCatalog<>(level -> entries(machine, level),
+            maker ? (a, b) -> 0 : Comparator.comparing(Entry::id), entries -> {
                 var choices = entries.stream().map(entry -> new Choice(entry.id().toString(), entry.view())).toList();
                 var title = Component.translatable("block." + machine.getNamespace() + "." + machine.getPath());
                 return List.of(new Group(machine.toString(), title, new ItemStack(MachineContent.item(machine)), choices));
             }, (group, choice) -> false);
     }
 
-    private static List<Entry> entries(boolean filter, ClientLevel level) {
-        var grid = RecipeGrid.find(filter ? FarmRecipeBooks.SEWAGE_FILTER : FarmRecipeBooks.FERTILIZER_MAKER)
-            .orElse(RecipeGrid.DEFAULT);
+    private static List<Entry> entries(ResourceLocation machine, ClientLevel level) {
+        var grid = RecipeGrid.find(machine).orElse(RecipeGrid.DEFAULT);
         var entries = new ArrayList<Entry>();
-        if (filter) {
-            MachineContent.recipeType(FarmRecipeBooks.SEWAGE_FILTER).recipes(level.getRecipeManager())
-                .forEach(entry -> entries.add(new Entry(entry.id(), new MachineRecipeView(entry.value().recipe(), grid))));
-        } else {
+        if (machine.equals(FarmRecipeBooks.FERTILIZER_MAKER)) {
             FertilizerMakerProcessor.recipePreviews().forEach(entry ->
                 entries.add(new Entry(entry.id(), new MachineRecipeView(entry.recipe(), grid))));
+        } else {
+            MachineContent.recipeType(machine).recipes(level.getRecipeManager())
+                .forEach(entry -> entries.add(new Entry(entry.id(), new MachineRecipeView(entry.value().recipe(), grid))));
         }
         entries.removeIf(entry -> !entry.view().available());
         return entries;
     }
 
-    @Override public List<Group> groups() { return catalog.groups(); }
-    @Override public boolean select(Group group, Choice choice) { return false; }
-
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
             DrawerFactories.GLOBAL.register(FarmRecipeBooks.DRAWER, (screen, definition) ->
-                new RecipeDrawer(screen, definition, new FarmRecipeCatalog(screen.getMenu().bound.screen().id())));
+                new RecipeDrawer(screen, definition, CATALOGS.get(screen.getMenu().bound.screen().id())));
         });
     }
 
