@@ -311,8 +311,9 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
                 stopScan(host);
                 return ProcessState.IDLE;
             }
-            stopScan(host);
         }
+        // A pending cut can supply the target before the collection queue is checked.
+        stopScan(host);
         boolean newRoute = route == null;
         if (newRoute) {
             if (search == null) {

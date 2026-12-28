@@ -971,7 +971,7 @@ public final class ArboristTests {
                 grew[0] = true;
             }
             if (flight.scannedBlock() != null) {
-                require(at.equals(dock), "Only scan from the perch");
+                require(at.equals(dock) && flight.next(dock).equals(dock), "Stop scanning before leaving the perch");
                 if (level.isEmptyBlock(first)) revisitedPerch[0] = true;
             }
             if (grew[0] && !level.isEmptyBlock(first)) require(level.getBlockState(second.above(2)).is(Blocks.OAK_LOG),
