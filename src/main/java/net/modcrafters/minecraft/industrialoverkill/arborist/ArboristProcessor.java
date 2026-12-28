@@ -273,6 +273,11 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         }
         // The inventory survives a reload even when the transient target and path do not.
         var cargo = host.resources().items("beak").peek(0);
+        // Finish the dry tree with the last load still in the beak, even across multiple cut pecks.
+        if (target == null && powered && !state.get(tree).isEmpty()
+                && (cargo.isEmpty() || sustainable() && state.get(bucket) == Bucket.FULL)) {
+            target = cutTarget(level, bounds);
+        }
         if (!cargo.isEmpty() && (target == null || target.job == Job.RETURN)) {
             if (at.equals(dock)) {
                 resetRoute();
@@ -286,7 +291,6 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         }
         if (target == null) {
             if (time % 100 == 0) retryAfter.values().removeIf(expiry -> expiry <= time);
-            if (powered && !state.get(tree).isEmpty()) target = cutTarget(level, bounds);
             while (powered && target == null && !collection.isEmpty()) {
                 var candidate = collection.removeFirst();
                 if (!enabled(host, candidate.job) || !rootInRange(candidate, bounds)) continue;
@@ -719,6 +723,16 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
         };
     }
 
+    private boolean recoverDryTap(ServerLevel level, ProcessorMachine host, BlockPos pos, TapSite site) {
+        if (site.remaining() != 0 || !site.taps().contains(pos)
+                || host.resources().energy("energy").stored() < ACTION_FE
+                || !ArboristHarvest.recoverTap(level, host, pos)) return false;
+        if (site.taps().size() == 1 && enabled(host, Job.CUT)) {
+            selectCut(level, visitRoot, TreeProducts.forLog(level.getBlockState(visitRoot)));
+        }
+        return true;
+    }
+
     private boolean work(ServerLevel level, ProcessorMachine host, AABB bounds) {
         var pos = target.pos;
         var state = level.getBlockState(pos);
@@ -726,17 +740,20 @@ public final class ArboristProcessor extends StoredProcessor implements StorageA
             case INSTALL, RECOVER -> {
                 if (visitRoot == null || !level.hasChunkAt(visitRoot)) return false;
                 var site = TapSite.inspect(level, visitRoot);
-                if (target.job == Job.RECOVER)
-                    return site.remaining() == 0 && site.taps().contains(pos) && ArboristHarvest.recoverTap(level, host, pos);
+                if (target.job == Job.RECOVER) return recoverDryTap(level, host, pos, site);
                 var face = site.mounts().get(pos);
                 return face != null && site.taps().isEmpty() && ArboristHarvest.installTap(level, host, pos, face);
             }
             case COLLECT -> {
-                if (visitRoot == null || !TapSite.inspect(level, visitRoot).taps().contains(pos)) return false;
+                if (visitRoot == null || !level.hasChunkAt(visitRoot)) return false;
+                var site = TapSite.inspect(level, visitRoot);
+                if (!site.taps().contains(pos)) return false;
                 int amount = ArboristHarvest.collectTap(level, host, pos);
                 if (amount <= 0) return false;
                 variables.set(partialSap, amount < TreeTapEntity.CAPACITY ? amount : 0);
                 variables.set(bucket, Bucket.FULL);
+                // A failed recovery leaves the empty tap for a later visit without undoing pickup.
+                if (sustainable()) recoverDryTap(level, host, pos, site);
                 syncFlight(host);
                 return true;
             }

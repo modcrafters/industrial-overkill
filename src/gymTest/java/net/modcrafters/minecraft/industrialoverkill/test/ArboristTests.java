@@ -795,6 +795,46 @@ public final class ArboristTests {
         });
     }
 
+    @GameTest(template = "gym_empty", timeoutTicks = 900)
+    public static void sustainableRigFinishesDryTreeBeforeReturningWithLastSap(GameTestHelper h) {
+        var rig = place(h);
+        var level = h.getLevel();
+        var dock = rig.getBlockPos().above();
+        var root = rig.getBlockPos().south(4);
+        growOak(level, root);
+        var tap = mountTap(h, root, Blocks.OAK_LOG, 2);
+        var tapItem = tap.getBlockState().getBlock().asItem();
+        require(SapReserves.draw(level, root, 7997), "Leave three mB in the oak");
+        mode(h, rig, "cutting_3");
+        var tools = rig.items.inventory("tools");
+        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
+        tools.setStackInSlot(2, new ItemStack(Items.BUCKET));
+        rig.items.inventory("saplings").setStackInSlot(0, new ItemStack(Items.OAK_SAPLING));
+        rig.energy.setStored(600);
+        var flight = ArboristProcessor.from(rig);
+        var stage = new int[1];
+        h.onEachTick(() -> {
+            if (stage[0] == 0 && flight.bucket() == ArboristProcessor.Bucket.FULL) {
+                require(tap.isRemoved() && tools.getStackInSlot(5).is(tapItem)
+                        && rig.energy.stored() == 400, "Collect the final sap and recover the tap in one peck");
+                stage[0] = 1;
+            }
+            if (stage[0] == 1) {
+                require(!flight.bird(dock).equals(dock) && flight.bucket() == ArboristProcessor.Bucket.FULL
+                        && rig.fluids.getFluidInTank(0).isEmpty(), "Finish the tree before flying the sap home");
+                if (level.getBlockState(root).is(Blocks.OAK_SAPLING)) {
+                    require(tools.getStackInSlot(0).getDamageValue() == 3 && rig.energy.stored() == 0,
+                        "Harvest three logs and one leaf and replant across multiple pecks");
+                    stage[0] = 2;
+                }
+            } else if (stage[0] == 2 && flight.bucket() == ArboristProcessor.Bucket.NONE) {
+                require(flight.bird(dock).equals(dock) && rig.fluids.getFluidInTank(0).getAmount() == 3
+                        && tools.getStackInSlot(2).is(Items.BUCKET), "Unload the exact final amount at the perch");
+                h.succeed();
+            }
+        });
+    }
+
     @GameTest(template = "gym_empty", timeoutTicks = 3600)
     public static void sustainableRigReusesTapOnlyAfterCollectingAndReplanting(GameTestHelper h) {
         var rig = place(h);
@@ -806,7 +846,6 @@ public final class ArboristTests {
         mode(h, rig, "cutting_3");
         var tools = rig.items.inventory("tools");
         var tapItem = BuiltInRegistries.ITEM.get(FarmSupplies.id("tree_tap"));
-        tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
         tools.setStackInSlot(2, new ItemStack(Items.BUCKET));
         tools.setStackInSlot(5, new ItemStack(tapItem));
         var saplings = rig.items.inventory("saplings");
@@ -818,10 +857,12 @@ public final class ArboristTests {
             if (stage[0] == 0 && level.getBlockEntity(root.north()) instanceof TreeTapEntity) {
                 require(tools.getStackInSlot(5).isEmpty(), "Mount the supplied tap on the nearest log");
                 stage[0] = 1;
-            } else if (stage[0] == 1 && tools.getStackInSlot(5).is(tapItem)) {
+            } else if (stage[0] == 1 && !rig.fluids.getFluidInTank(0).isEmpty()) {
                 require(level.isEmptyBlock(root.north()) && SapReserves.remaining(level, root) == 0
-                        && rig.fluids.getFluidInTank(0).getAmount() == 3 && tools.getStackInSlot(2).is(Items.BUCKET),
-                    "Collect the exact partial load and return both tools");
+                        && rig.fluids.getFluidInTank(0).getAmount() == 3 && tools.getStackInSlot(2).is(Items.BUCKET)
+                        && tools.getStackInSlot(5).is(tapItem),
+                    "Collect the exact partial load and return both tools even without an axe");
+                tools.setStackInSlot(0, new ItemStack(Items.IRON_AXE));
                 recovered[0] = level.getGameTime();
                 stage[0] = 2;
             } else if (stage[0] == 2 && level.getGameTime() - recovered[0] > 550) {
