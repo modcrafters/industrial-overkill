@@ -17,11 +17,13 @@ import zone.moddev.mc.lib.machine.feature.Processors;
 import zone.moddev.mc.lib.machine.ingredient.MachineIngredient;
 import zone.moddev.mc.lib.machine.inventory.ItemGroup;
 import zone.moddev.mc.lib.machine.inventory.MachineTx;
-import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
+import zone.moddev.mc.lib.machine.feature.BatchProcessor;
+import zone.moddev.mc.lib.machine.feature.ProcessorMachine;
 import zone.moddev.mc.lib.machine.recipe.MachineProduct;
 import zone.moddev.mc.lib.machine.recipe.MachineRecipe;
 
-public final class FertilizerMakerProcessor extends FarmBatchProcessor {
+public final class FertilizerMakerProcessor extends BatchProcessor {
+    private static final int ENERGY_PER_TICK = 5;
     private enum Recipe {
         SEWAGE(FarmSupplies.SEWAGE, FarmSupplies.FERTILIZER, 4, 200, 50),
         FILTERED(FarmSupplies.FILTERED_SEWAGE, FarmSupplies.FILTERED_FERTILIZER, 2, 200, 50),
@@ -51,7 +53,9 @@ public final class FertilizerMakerProcessor extends FarmBatchProcessor {
     private static final String INPUT_TANK = "sewage";
     private static final String WATER_OUTPUT = "water";
 
-    public FertilizerMakerProcessor() { super(RECIPES.length, "maker_liquid", "maker_pellets"); }
+    public FertilizerMakerProcessor() {
+        super(RECIPES.length, "energy", ENERGY_PER_TICK, FarmSupplies.id("maker_liquid"), FarmSupplies.id("maker_pellets"));
+    }
 
     @Override
     protected int dataVersion() { return 1; }
@@ -106,7 +110,7 @@ public final class FertilizerMakerProcessor extends FarmBatchProcessor {
     }
 
     @Override
-    protected int chooseBatch(DefinedMachineEntity host, int mode) {
+    protected int chooseBatch(ProcessorMachine host, int mode) {
         if (mode == 1) return hasInputs(host, Recipe.PELLETS.ordinal()) ? Recipe.PELLETS.ordinal() : -1;
         for (var recipe : RECIPES)
             if (recipe.fluid != null && hasInputs(host, recipe.ordinal())) return recipe.ordinal();
@@ -117,7 +121,7 @@ public final class FertilizerMakerProcessor extends FarmBatchProcessor {
     protected int duration(int recipe) { return RECIPES[recipe].ticks; }
 
     @Override
-    protected boolean hasInputs(DefinedMachineEntity host, int index) {
+    protected boolean hasInputs(ProcessorMachine host, int index) {
         var recipe = RECIPES[index];
         var resources = host.resources();
         if (recipe.fluid != null) {
@@ -130,7 +134,7 @@ public final class FertilizerMakerProcessor extends FarmBatchProcessor {
     }
 
     @Override
-    protected boolean hasOutputSpace(DefinedMachineEntity host, int index) {
+    protected boolean hasOutputSpace(ProcessorMachine host, int index) {
         var recipe = RECIPES[index];
         var resources = host.resources();
         return resources.items("output").fits(List.of(new ItemStack(recipe.output.get(), recipe.yield)))
@@ -152,7 +156,7 @@ public final class FertilizerMakerProcessor extends FarmBatchProcessor {
     }
 
     @Override
-    protected boolean finishBatch(DefinedMachineEntity host, int index) {
+    protected boolean finishBatch(ProcessorMachine host, int index) {
         var recipe = RECIPES[index];
         var resources = host.resources();
         var seeds = resources.items("seeds");

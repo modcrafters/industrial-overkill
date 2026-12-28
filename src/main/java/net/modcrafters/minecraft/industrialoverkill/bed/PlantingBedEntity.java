@@ -9,8 +9,7 @@ import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.registries.datamaps.RegisterDataMapTypesEvent;
-import net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock;
-import net.modcrafters.minecraft.industrialoverkill.upgrade.AutomationGroupMigration;
+import zone.moddev.mc.lib.api.automation.AutomationGroupMigration;
 import net.modcrafters.minecraft.industrialoverkill.waste.FarmSupplies;
 import zone.moddev.mc.lib.api.capabilities.ItemInventories.Address;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponent;
@@ -28,7 +27,7 @@ public final class PlantingBedEntity extends DefinedMachineEntity {
     public final PlantingBedProcessor grower;
 
     public static void register(IEventBus bus) {
-        bus.addListener((RegisterDataMapTypesEvent event) -> event.register(BedCrop.CROPS));
+        bus.addListener((RegisterDataMapTypesEvent event) -> BedCrop.MAPS.register(event));
         MachineContent.registerEntityFactory(FarmSupplies.id("not_a_hydroponic_bed"), PlantingBedEntity::new);
         var key = new MenuComponentKey<>(FarmSupplies.id("bed_planter"), MenuComponent.class);
         MenuComponentRegistry.GLOBAL.register(key, 0, context -> {
@@ -63,18 +62,15 @@ public final class PlantingBedEntity extends DefinedMachineEntity {
 
     @Override
     protected CompoundTag migrateMachineData(CompoundTag data, HolderLookup.Provider registries) {
-        return AutomationGroupMigration.mergeInputs(super.migrateMachineData(data, registries),
+        return AutomationGroupMigration.merge(super.migrateMachineData(data, registries),
             "input", "fertilizer", "seed", "soil");
     }
 
     private Item installedSeed() { return items.inventory("input").getStackInSlot(SEED_SLOT).getItem(); }
 
     public boolean hasCropSpace() {
-        return level != null && AgriDockBlock.isCropSpace(level.getBlockState(worldPosition.above()));
+        return hasExtension("crop_space");
     }
-
-    @Override
-    protected boolean processingAllowed() { return hasCropSpace(); }
 
     private void refreshPlanting() {
         if (level != null && !level.isClientSide)

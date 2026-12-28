@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.bed;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineDataMaps;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
@@ -26,8 +27,9 @@ record BedCrop(Block plant, Item harvest, HolderSet<Block> soils, String ageProp
             instanceof IntegerProperty property && property.getPossibleValues().contains(0)) return DataResult.success(crop);
         return DataResult.error(() -> crop.plant + " needs a zero-based integer property named " + crop.ageProperty);
     });
-    static final DataMapType<Item, BedCrop> CROPS = DataMapType.builder(
-        FarmSupplies.id("planting_bed_crops"), Registries.ITEM, CODEC).synced(CODEC, true).build();
+    static final MachineDataMaps MAPS = new MachineDataMaps();
+    static final DataMapType<Item, BedCrop> CROPS = MAPS.define(
+        FarmSupplies.id("planting_bed_crops"), Registries.ITEM, CODEC, MachineDataMaps.Sync.REQUIRED);
 
     static BedCrop forSeed(Item item) {
         return item.builtInRegistryHolder().getData(CROPS);

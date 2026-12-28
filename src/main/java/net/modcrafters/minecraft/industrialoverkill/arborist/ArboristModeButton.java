@@ -29,8 +29,11 @@ public final class ArboristModeButton extends CycleButtonElement implements Sync
 
     @Override
     public Optional<ElementSnapshot> snapshot(ScreenHost host) {
-        if (!isCuttingMode() && !ArboristProcessor.from(host).collectionEnabled())
-            return Optional.of(new ElementSnapshot(0, modes().size() - 1));
+        var rig = ArboristProcessor.from(host);
+        if (!isCuttingMode() && !rig.collectionEnabled()) {
+            int value = rig.sustainable() && variable().name().equals("sap") ? 1 : 0;
+            return Optional.of(new ElementSnapshot(value, modes().size() - 1));
+        }
         return super.snapshot(host);
     }
 

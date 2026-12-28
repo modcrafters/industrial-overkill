@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.api.capabilities.RelativeFace;
+import zone.moddev.mc.lib.machine.neoforge.MachinePorts;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
@@ -7,6 +9,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
@@ -125,8 +130,21 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
         return priorities.getOrDefault(side, 0);
     }
 
-    boolean ownsConfiguration(Direction side, AutomationInventory inventory) {
+    // A user-disabled face can still be reconfigured. An XML-excluded face cannot.
+    static List<ResourceGroup<?>> groups(MachinePorts.Access access, Direction side) {
+        return access.groups().stream().filter(group -> group.available()
+            && group.sides().faceAvailable(RelativeFace.of(group.world(RelativeFace.FRONT), side.getOpposite()))).toList();
+    }
+
+    private List<ResourceGroup<?>> groups(Direction side, AutomationInventory inventory) {
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        return access == null ? inventory.groups() : groups(access, side);
+    }
+
+    boolean ownsConfiguration(Direction side, AutomationInventory inventory, List<ResourceGroup<?>> expected) {
         if (inventory.owner() == this) return local.get(side) == inventory;
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        if (access != null) return access.inventory() == inventory && groups(access, side).equals(expected);
         return level.getBlockEntity(worldPosition.relative(side)) instanceof ScreenHost host
             && host.screenAutomation() == inventory;
     }
@@ -146,8 +164,8 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
             if (inventory == null) continue;
             var target = level.getBlockEntity(pos);
             boolean shared = inventory.owner() != this;
-            boolean addons = !shared || !(target instanceof ScreenHost host) || host.screenAutomationAddons();
-            endpoints.put(direction, new CollarMenu.Endpoint(target, inventory, inventory.groups(), shared, addons));
+            boolean addons = !shared || !(inventory.owner() instanceof ScreenHost host) || host.screenAutomationAddons();
+            endpoints.put(direction, new CollarMenu.Endpoint(target, inventory, groups(direction, inventory), shared, addons));
         }
         return endpoints;
     }
@@ -164,7 +182,7 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
 
     void syncConnector(Direction side, AutomationInventory inventory) {
         var state = getBlockState();
-        boolean visible = inventory.groups().stream().anyMatch(group -> group.mode(side.getOpposite()) != IoMode.DISABLED);
+        boolean visible = groups(side, inventory).stream().anyMatch(group -> group.mode(side.getOpposite()) != IoMode.DISABLED);
         var next = LogisticsPipeBlock.visible(state, side, visible);
         if (next != state) level.setBlock(worldPosition, next, net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
     }
@@ -186,9 +204,12 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
     }
 
     IoMode energyMode(Direction side) {
+        var access = MachinePorts.at(level, worldPosition.relative(side));
+        if (access != null) return groups(access, side).stream().filter(group -> group.type() == ResourceType.ENERGY)
+            .map(group -> group.mode(side.getOpposite())).findFirst().orElse(IoMode.DISABLED);
         // Machine capabilities enforce their own sided limits. Local collars supply the extra user restriction.
         var inventory = local.get(side);
-        if (inventory != null && (resources(inventory) & 4) != 0)
+        if (inventory != null && inventory.index("energy") >= 0)
             return inventory.mode(ResourceType.ENERGY, 0, side.getOpposite());
         if (level.getBlockEntity(worldPosition.relative(side)) instanceof ScreenHost host) {
             var shared = host.screenAutomation();
@@ -199,27 +220,38 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
     }
 
     public AutomationInventory configuration(Direction side) {
+        return configuration(side, true);
+    }
+
+    AutomationInventory configuration(Direction side, boolean commit) {
         if (!LogisticsPipeBlock.connection(getBlockState(), side).endpoint())
             return null;
         var pos = worldPosition.relative(side);
         if (!level.hasChunkAt(pos)) return null;
+        var access = MachinePorts.at(level, pos);
+        if (access != null) {
+            if (groups(access, side).isEmpty()) return null;
+            if (commit) dropLocal(side);
+            return access.inventory();
+        }
         if (level.getBlockEntity(pos) instanceof ScreenHost host) {
             var shared = host.screenAutomation();
             if (shared != null && !shared.groups().isEmpty()) {
-                dropLocal(side);
+                if (commit) dropLocal(side);
                 return shared;
             }
         }
         var face = side.getOpposite();
-        int mask = 0;
-        if (level.getCapability(Capabilities.ItemHandler.BLOCK, pos, face) != null) mask |= 1;
-        if (level.getCapability(Capabilities.FluidHandler.BLOCK, pos, face) != null) mask |= 2;
-        if (level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null) mask |= 4;
-        if (mask == 0) return null;
+        var types = new ArrayList<ResourceType<?>>();
+        for (var resource : PipeResource.values())
+            if (resource.handler(level, pos, face) != null) types.add(resource.type());
+        if (level.getCapability(Capabilities.EnergyStorage.BLOCK, pos, face) != null) types.add(ResourceType.ENERGY);
+        if (types.isEmpty()) return null;
         var inventory = local.get(side);
-        if (inventory == null || resources(inventory) != mask) {
-            var replacement = createInventory(mask);
+        if (inventory == null || !sameTypes(inventory, types)) {
+            var replacement = createInventory(types);
             if (inventory != null) replacement.load(inventory.save(level.registryAccess()), level.registryAccess());
+            if (!commit) return replacement;
             local.put(side, replacement);
             setChanged();
             return replacement;
@@ -227,28 +259,38 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
         return inventory;
     }
 
-    private static int resources(AutomationInventory inventory) {
-        int mask = 0;
-        for (var group : inventory.groups()) {
-            if (group.type() == ResourceType.ITEMS) mask |= 1;
-            if (group.type() == ResourceType.FLUIDS) mask |= 2;
-            if (group.type() == ResourceType.ENERGY) mask |= 4;
-        }
-        return mask;
+    private static boolean sameTypes(AutomationInventory inventory, List<ResourceType<?>> types) {
+        if (inventory.groups().size() != types.size()) return false;
+        for (int i = 0; i < types.size(); i++)
+            if (inventory.group(i).type() != types.get(i)) return false;
+        return true;
     }
 
-    private AutomationInventory createInventory(int mask) {
+    private AutomationInventory createInventory(List<ResourceType<?>> types) {
         List<ResourceGroup<?>> groups = new ArrayList<>();
-        if ((mask & 1) != 0) groups.add(group(ResourceType.ITEMS, 0xe49d4a));
-        if ((mask & 2) != 0) groups.add(group(ResourceType.FLUIDS, 0x5387d1));
-        if ((mask & 4) != 0) groups.add(group(ResourceType.ENERGY, 0xd95b40));
+        for (var type : types) {
+            if (type == ResourceType.ENERGY)
+                groups.add(new ResourceGroup<>("energy", Component.translatable("io.collar.energy"), 0xd95b40,
+                    ResourceType.ENERGY, IoMode.BOTH, List.of(0), List.of(), new SideConfig(IoMode.BOTH)));
+            else groups.add(PipeResource.find(type.id()).group());
+        }
         return new AutomationInventory(this, groups);
     }
 
-    private static ResourceGroup<?> group(ResourceType<?> type, int colour) {
-        var key = type.id().getPath();
-        return new ResourceGroup<>(key, Component.translatable("io.collar." + key), colour,
-            type, IoMode.BOTH, List.of(0), List.of(), new SideConfig(IoMode.BOTH));
+    private static List<ResourceType<?>> savedTypes(CompoundTag entry) {
+        var types = new ArrayList<ResourceType<?>>();
+        if (entry.contains("resourceTypes")) {
+            var ids = entry.getList("resourceTypes", Tag.TAG_STRING);
+            for (var resource : PipeResource.values())
+                if (ids.contains(StringTag.valueOf(resource.type().id().toString()))) types.add(resource.type());
+            if (ids.contains(StringTag.valueOf(ResourceType.ENERGY.id().toString()))) types.add(ResourceType.ENERGY);
+        } else {
+            int mask = entry.getInt("resources");
+            if ((mask & 1) != 0) types.add(ResourceType.ITEMS);
+            if ((mask & 2) != 0) types.add(ResourceType.FLUIDS);
+            if ((mask & 4) != 0) types.add(ResourceType.ENERGY);
+        }
+        return types;
     }
 
     void disconnect(BlockState next) {
@@ -279,7 +321,9 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
             entry.putInt("priority", priority(side));
             var inventory = local.get(side);
             if (inventory != null) {
-                entry.putInt("resources", resources(inventory));
+                var ids = new ListTag();
+                for (var group : inventory.groups()) ids.add(StringTag.valueOf(group.type().id().toString()));
+                entry.put("resourceTypes", ids);
                 entry.put("inventory", inventory.save(registries));
             }
             tag.put(side.getSerializedName(), entry);
@@ -304,7 +348,7 @@ public final class CollarEntity extends BlockEntity implements ScreenHost, Stats
             if (entry.isEmpty()) continue;
             priorities.put(side, entry.getInt("priority"));
             if (entry.contains("inventory")) {
-                var inventory = createInventory(entry.getInt("resources"));
+                var inventory = createInventory(savedTypes(entry));
                 inventory.load(entry.getCompound("inventory"), registries);
                 local.put(side, inventory);
             }

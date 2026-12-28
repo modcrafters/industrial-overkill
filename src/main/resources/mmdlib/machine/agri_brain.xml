@@ -11,6 +11,15 @@
     <part id="powered_casing" model="industrial_overkill:block/agri_brain_powered_casing"
           when="$processors.agri.status == 'RUNNING' &amp;&amp; !$processors.agri.paused &amp;&amp; !$processors.agri.held"/>
   </appearance>
+  <extensions>
+    <extension id="dock" block="industrial_overkill:agri_brain_dock" offset="0 1 0"
+               rotate="false" hardness="3.5" sound="metal">
+      <appearance model="industrial_overkill:block/agri_brain_dock"/>
+      <shapes>
+        <shape bounds="0 0 0 16 8 16"/>
+      </shapes>
+    </extension>
+  </extensions>
   <visualizers range-color="#59FF59" work-color="#55FF88"/>
   <feature id="upgrades" range-storage="upgrades" legacy-layout="upgrades"/>
   <feature id="fertilizer_migration" type="industrial_overkill:fertilizer_migration"/>

@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.gui.runtime.AddonRow;
+
 import static zone.moddev.mc.lib.api.automation.AutomationInventory.COLUMNS;
 import static zone.moddev.mc.lib.api.automation.AutomationInventory.SLOTS_PER_GROUP;
 
@@ -17,6 +19,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.inventory.DataSlot;
 import net.minecraft.world.inventory.Slot;
@@ -26,6 +29,7 @@ import net.neoforged.neoforge.items.ItemStackHandler;
 
 import zone.moddev.mc.lib.api.automation.AddonCapabilities;
 import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.api.automation.ConfigurableAddon;
 import zone.moddev.mc.lib.api.automation.ResourceGroup;
 import zone.moddev.mc.lib.api.automation.ResourceType;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
@@ -39,13 +43,14 @@ import zone.moddev.mc.lib.gui.layout.AutomationLayout;
 import zone.moddev.mc.lib.gui.layout.Rect;
 import zone.moddev.mc.lib.gui.layout.ScreenLayout;
 import zone.moddev.mc.lib.gui.model.containers.AutomationInventoryElement;
+import zone.moddev.mc.lib.gui.runtime.AddonSession;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponentKey;
 import zone.moddev.mc.lib.gui.runtime.component.MenuComponentRegistry;
 import zone.moddev.mc.lib.gui.runtime.component.MenuSlotContributor;
 import zone.moddev.mc.lib.gui.runtime.slot.MenuSlots;
 
-public final class CollarMenu extends MachineMenu {
+public final class CollarMenu extends MachineMenu implements AddonSession {
     public static final ResourceLocation EDITOR = ResourceLocation.parse("industrial_overkill:pipe_collar");
     public static final WidgetAction<Integer> CONFIGURE = new WidgetAction<>(EDITOR,
         ByteBufCodecs.VAR_INT.cast(), 5, (context, action) -> context.menu() instanceof CollarMenu menu
@@ -56,6 +61,19 @@ public final class CollarMenu extends MachineMenu {
     public static final WidgetAction<Integer> FILL = new WidgetAction<>(ResourceLocation.parse("industrial_overkill:fill_stuck"),
         ByteBufCodecs.VAR_INT.cast(), 5, (context, shipment) -> context.menu() instanceof CollarMenu menu
             && menu.fill(context.player(), shipment));
+    public static final WidgetAction<Integer> OPEN_ADDON = new WidgetAction<>(ResourceLocation.parse("industrial_overkill:open_addon"),
+        ByteBufCodecs.VAR_INT.cast(), 5, (context, slot) -> context.menu() instanceof CollarMenu menu
+            && menu.openAddon(context.player(), slot));
+    private static final WidgetAction<AddonSession.Edit> EDIT_ADDON = new WidgetAction<>(
+        ResourceLocation.parse("industrial_overkill:edit_addon"), AddonSession.Edit.CODEC, 1024,
+        (context, edit) -> context.menu() instanceof CollarMenu menu && menu.editAddon(context.player(), edit));
+    // A nonzero handle names a single opening, with the local slot in its low three bits.
+    private final DataSlot addonHandle = DataSlot.standalone();
+    private int nextAddon, addonGroup;
+    private Direction addonSide;
+    private ResourceLocation addonEditorType;
+    private AddonRow.Editor addonEditor;
+    private AddonRow addonRow;
     private static final MenuComponentKey<Modules> MODULES = new MenuComponentKey<>(EDITOR, Modules.class);
     public static final int LOWER = 0, HIGHER = 1, CYCLE = 2, REVERSE = 6, SELECT = 10;
     private final DataSlot direction = DataSlot.standalone();
@@ -73,7 +91,12 @@ public final class CollarMenu extends MachineMenu {
     private long nextStuckRefresh = Long.MIN_VALUE;
     private final CollarEntity collar;
     record Endpoint(BlockEntity target, AutomationInventory inventory, List<ResourceGroup<?>> groups,
-        boolean shared, boolean addons) {}
+        boolean shared, boolean addons) {
+        // The client has a compact list. The server stores every access point in the controller.
+        int index(int local) {
+            return inventory == null ? local : inventory.index(groups.get(local).id());
+        }
+    }
 
     private final EnumMap<Direction, Endpoint> endpoints;
     private static final Direction[] SIDES = Direction.values();
@@ -83,10 +106,10 @@ public final class CollarMenu extends MachineMenu {
     public boolean connected(Direction side) { return endpoints.containsKey(side); }
     private Endpoint endpoint() { return endpoints.get(side()); }
     public boolean shared() { return endpoint().shared(); }
-    public boolean addons() { return endpoint().addons(); }
+    public boolean addons() { return endpoint().addons() && group().addonsEnabled(); }
 
     static void register() {
-        WidgetTypes.GLOBAL.register(EDITOR, new WidgetType(java.util.Set.of(), widget -> {}, List.of(CONFIGURE, LINK, FILL)));
+        WidgetTypes.GLOBAL.register(EDITOR, new WidgetType(java.util.Set.of(), widget -> {}, List.of(CONFIGURE, LINK, FILL, OPEN_ADDON, EDIT_ADDON)));
         MenuComponentRegistry.GLOBAL.register(MODULES, 0,
             context -> context.menu() instanceof CollarMenu menu ? new Modules(menu, context.inventory().player) : null);
     }
@@ -109,6 +132,8 @@ public final class CollarMenu extends MachineMenu {
             data.writeResourceLocation(group.type().id());
             data.writeEnum(group.supported());
             data.writeInt(group.colour());
+            data.writeBoolean(group.addonsEnabled());
+            data.writeBoolean(group.sides().configurable());
             ComponentSerialization.STREAM_CODEC.encode(data, group.name());
         }
     }
@@ -120,9 +145,11 @@ public final class CollarMenu extends MachineMenu {
             var type = ResourceType.require(data.readResourceLocation());
             var supported = data.readEnum(IoMode.class);
             int colour = data.readInt();
+            boolean addons = data.readBoolean();
+            boolean configurable = data.readBoolean();
             var name = ComponentSerialization.STREAM_CODEC.decode(data);
             groups.add(new ResourceGroup<>("group_" + i, name, colour, type, supported,
-                List.of(), List.of(), new SideConfig(IoMode.DISABLED)));
+                List.of(), List.of(), new SideConfig(IoMode.DISABLED).constrain(java.util.Set.of(), configurable)).addons(addons));
         }
         return groups;
     }
@@ -174,14 +201,103 @@ public final class CollarMenu extends MachineMenu {
         }
         addDataSlot(priority);
         addDataSlot(moreStuck);
+        addDataSlot(addonHandle);
         components().require(MODULES).install();
         refresh();
     }
 
     public List<ResourceGroup<?>> groups() { return endpoint().groups(); }
     public int selected() { return selections.get(side()).get(); }
+    @Override public ItemStack attachedFilter(ItemStack stack) {
+        if (connected(side()) && addons())
+            for (int c = 0; c < COLUMNS; c++)
+                if (module(c).getItem() == stack) return module(COLUMNS + c).getItem();
+        return ItemStack.EMPTY;
+    }
+
     public Slot module(int local) {
         return components().require(MODULES).slots.get(side()).get(selected() * SLOTS_PER_GROUP + local);
+    }
+
+    @Override
+    public void clicked(int slot, int button, ClickType type, Player player) {
+        if (type == ClickType.PICKUP && button == 1 && getCarried().isEmpty() && connected(side()) && addons()) {
+            for (int local = 0; local < SLOTS_PER_GROUP; local++) {
+                var entry = module(local);
+                if (entry.index != slot || !entry.isActive()) continue;
+                if (addonButton(local) != null) {
+                    if (player instanceof ServerPlayer) openAddon(player, slot);
+                    return;
+                }
+            }
+        }
+        super.clicked(slot, button, type, player);
+    }
+
+    public ConfigurableAddon.Button addonButton(int local) {
+        var slot = module(local);
+        var provider = slot.isActive() ? AddonCapabilities.configuration(slot.getItem()) : null;
+        return provider == null ? null : provider.button(slot.getItem());
+    }
+
+    boolean openAddon(Player player, int slot) {
+        if (player.isSpectator() || !stillValid(player) || !connected(side()) || !addons()) return false;
+        var inventory = endpoint().inventory();
+        if (inventory == null) return false;
+        for (int local = 0; local < SLOTS_PER_GROUP; local++) {
+            var entry = module(local);
+            if (entry.index != slot || !entry.isActive()) continue;
+            var stack = entry.getItem();
+            var provider = AddonCapabilities.configuration(stack);
+            if (provider == null || !inventory.accepts(endpoint().index(selected()) * SLOTS_PER_GROUP + local, stack)) return false;
+            var row = new AddonRow(inventory, endpoint().index(selected()));
+            nextAddon = nextAddon % 4095 + 1;
+            int handle = (nextAddon << 3) | local;
+            var editor = row.open(local, handle).orElse(null);
+            if (editor == null) return false;
+            addonRow = row;
+            addonEditor = editor;
+            addonEditorType = provider.editorType(stack);
+            addonSide = side();
+            addonGroup = selected();
+            addonHandle.set(handle);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean currentAddon() {
+        if (addonHandle.get() == 0 || addonSide != side() || addonGroup != selected()) return false;
+        var inventory = endpoint().inventory();
+        var stack = editingAddon();
+        var provider = AddonCapabilities.configuration(stack);
+        return inventory != null && provider != null && provider.editorType(stack).equals(addonEditorType)
+            && addonRow != null && addonRow.inventory() == inventory && addonEditor.active();
+    }
+
+    boolean editAddon(Player player, AddonSession.Edit edit) {
+        if (player.isSpectator() || !stillValid(player) || edit.handle() != addonHandle.get() || !currentAddon())
+            return false;
+        if (!addonEditor.apply(edit, getCarried(), player.registryAccess())) return false;
+        if (edit.control().isEmpty()) addonHandle.set(0);
+        return true;
+    }
+
+    @Override public ItemStack editingAddon() {
+        if (addonHandle.get() == 0 || !connected(side()) || !addons()) return ItemStack.EMPTY;
+        var slot = module(addonHandle.get() % SLOTS_PER_GROUP);
+        return slot.isActive() ? slot.getItem() : ItemStack.EMPTY;
+    }
+
+    @Override public long addonIdentity() { return addonHandle.get(); }
+    @Override public boolean addonPending() { return elementPending(bound.screen().find("connection").orElseThrow()); }
+    @Override public void closeAddon() { submitAddon("", 0, ""); }
+
+    @Override public boolean submitAddon(String control, int entry, String value) {
+        var packet = prepareElementAction(bound.screen().find("connection").orElseThrow(), EDIT_ADDON,
+            new AddonSession.Edit(addonHandle.get(), control, entry, value));
+        packet.ifPresent(PacketDistributor::sendToServer);
+        return packet.isPresent();
     }
 
     public static Rect stuckFrame(int index) { return new Rect(index * 20, 103, 18, 18); }
@@ -192,7 +308,7 @@ public final class CollarMenu extends MachineMenu {
         if (!(collar.getLevel() instanceof ServerLevel level) || interacting()
             || level.getGameTime() < nextStuckRefresh) return;
         nextStuckRefresh = level.getGameTime() + 10;
-        int extra = PipeNetwork.in(level).stuckCargo(collar.getBlockPos(), shown);
+        int extra = PipeNetwork.in(level).stuckCargo(level, collar.getBlockPos(), shown);
         moreStuck.set(Math.min(extra, Short.MAX_VALUE));
         for (int i = 0; i < shown.length; i++) {
             var cargo = shown[i];
@@ -289,6 +405,7 @@ public final class CollarMenu extends MachineMenu {
     private void refresh() {
         refreshStuck();
         if (endpoints.isEmpty() || endpoint().inventory() == null) return;
+        if (addonHandle.get() != 0 && !currentAddon()) addonHandle.set(0);
         // Every face shows its own selected resource, including changes made in a machine drawer.
         for (var side : endpoints.keySet()) {
             var sides = group(side).sides();
@@ -317,7 +434,7 @@ public final class CollarMenu extends MachineMenu {
             var endpoint = endpoints.get(side);
             var other = collar.getBlockPos().relative(side);
             if (!level.hasChunkAt(other) || level.getBlockEntity(other) != endpoint.target()
-                || !collar.ownsConfiguration(side, endpoint.inventory())
+                || !collar.ownsConfiguration(side, endpoint.inventory(), endpoint.groups())
                 || !LogisticsPipeBlock.connection(collar.getBlockState(), side).endpoint()
                 || !player.canInteractWithBlock(other, 4.0)) return false;
         }
@@ -412,12 +529,12 @@ public final class CollarMenu extends MachineMenu {
             var faceSlots = new java.util.ArrayList<Slot>();
             slots.put(side, faceSlots);
             var origin = menu.layout().bounds(menu.bound.screen().find("connection").orElseThrow());
-            for (int i = 0; i < storage.getSlots(); i++) {
+            for (int i = 0; i < endpoint.groups().size() * SLOTS_PER_GROUP; i++) {
                 int group = i / SLOTS_PER_GROUP;
                 int local = i % SLOTS_PER_GROUP;
                 var element = AutomationInventoryElement.defaultSlot(local);
-                var slot = element.createSlot(storage, i, frame(local).offset(origin.x(), origin.y()),
-                    () -> side == menu.side() && group == menu.selected() && visible(local), menu::interacting, () -> {
+                var slot = element.createSlot(storage, endpoint.index(group) * SLOTS_PER_GROUP + local, frame(local).offset(origin.x(), origin.y()),
+                    () -> side == menu.side() && group == menu.selected() && menu.addons() && visible(local), menu::interacting, () -> {
                         if (inventory != null) inventory.owner().setChanged();
                     });
                 registrar.add(slot, element, element.role(), endpoint.groups().get(group).id());
@@ -429,7 +546,7 @@ public final class CollarMenu extends MachineMenu {
             if (local < COLUMNS || menu.module(local).hasItem()) return true;
             var stack = menu.module(local - COLUMNS).getItem();
             var addon = stack.getCapability(AddonCapabilities.ADDON);
-            return addon != null && addon.specification(stack).filters();
+            return addon != null && addon.supportsFilters(stack);
         }
 
         private ItemStackHandler clientStorage(Endpoint endpoint) {

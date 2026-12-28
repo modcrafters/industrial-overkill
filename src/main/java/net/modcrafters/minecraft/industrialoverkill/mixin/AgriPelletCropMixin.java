@@ -5,6 +5,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.block.state.BlockState;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriPellets;
+import net.modcrafters.minecraft.industrialoverkill.arborist.SapReserves;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -16,8 +17,11 @@ abstract class AgriPelletCropMixin {
     private void industrialOverkill$cancelPelletOnCropChange(BlockPos pos, BlockState next, boolean moving,
         CallbackInfoReturnable<BlockState> callback) {
         var previous = callback.getReturnValue();
-        if (previous != null && ((LevelChunk) (Object) this).getLevel() instanceof ServerLevel level
-            && !level.captureBlockSnapshots && !level.restoringBlockSnapshots)
+        var chunk = (LevelChunk) (Object) this;
+        if (previous != null && chunk.getLevel() instanceof ServerLevel level
+            && !level.captureBlockSnapshots && !level.restoringBlockSnapshots) {
             AgriPellets.cropChanged(level, pos, previous, next);
+            SapReserves.changed(chunk, pos, previous, next);
+        }
     }
 }

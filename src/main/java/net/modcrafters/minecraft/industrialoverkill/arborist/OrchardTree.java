@@ -1,11 +1,11 @@
 package net.modcrafters.minecraft.industrialoverkill.arborist;
 
+import zone.moddev.mc.lib.machine.world.BlockDiscovery;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
@@ -23,6 +23,10 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
     static final int MAX_TREE_BLOCKS = 512;
     // Include nearby competing trunks and foliage when deciding which tree owns a branch.
     private static final int MAX_SEARCH_BLOCKS = 2 * MAX_TREE_BLOCKS;
+    private static final BlockDiscovery TRUNKS = new BlockDiscovery(BlockDiscovery.TOUCHING,
+        MAX_SEARCH_BLOCKS, 1 + 26 * MAX_SEARCH_BLOCKS);
+    private static final BlockDiscovery ROOTS = new BlockDiscovery(
+        BlockDiscovery.FACES.stream().filter(p -> p.getY() == 0).toList(), MAX_SEARCH_BLOCKS, 1 + 4 * MAX_SEARCH_BLOCKS);
     private static final int LEAF_REACH = 6;
 
     boolean trunk(BlockState state) { return state.is(timber.logs()); }
@@ -56,45 +60,75 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         return !trunk(soil) && (soil.is(BlockTags.DIRT) || (!soil.isAir() && sapling.defaultBlockState().canSurvive(level, pos)));
     }
 
-    private Set<BlockPos> bases(Level level, BlockPos root) {
-        if (timber.wideTrunk()) {
-            for (int x = -1; x <= 0; x++) for (int z = -1; z <= 0; z++) {
-                var corner = root.offset(x, 0, z);
+    Set<BlockPos> bases(Level level, BlockPos root) {
+        if (!timber.wideTrunk()) return Set.of(root.immutable());
+        var known = SapReserves.recordedBases(level, root);
+        if (!known.isEmpty()) {
+            if (known.size() == 1) return known;
+            var surviving = new HashSet<BlockPos>();
+            for (var base : known) {
+                if (!level.hasChunkAt(base)) return Set.of();
+                if (trunk(level.getBlockState(base)) && known.equals(SapReserves.recordedBases(level, base)))
+                    surviving.add(base);
+            }
+            return Set.copyOf(surviving);
+        }
+        // Two touching 2x2 trunks also form a third square across the seam. Claim disjoint
+        // squares in the same order no matter which shaft was scanned or tapped first.
+        var stand = ROOTS.find(level, root, p -> true, (p, state) ->
+            trunk(state) && rooted(level, p) && SapReserves.recordedBases(level, p).isEmpty());
+        if (!stand.complete()) return Set.of();
+        if (stand.blocks().size() >= 4) {
+            var free = new HashSet<>(stand.blocks());
+            for (var corner : stand.blocks().stream().sorted().toList()) {
+                if (!free.contains(corner)) continue;
                 var square = Set.of(corner, corner.east(), corner.south(), corner.east().south());
-                if (square.stream().allMatch(p -> level.hasChunkAt(p)
-                    && trunk(level.getBlockState(p)) && rooted(level, p))) return square;
+                if (!free.containsAll(square)) continue;
+                if (square.contains(root)) return square;
+                free.removeAll(square);
             }
         }
-        return Set.of(root);
+        return Set.of(root.immutable());
     }
 
-    boolean plantingSite(Level level, BlockPos pos, BlockPos root) {
-        return pos.equals(root) || timber.wideTrunk() && pos.getY() == root.getY()
-            && Math.abs(pos.getX() - root.getX()) <= 1 && Math.abs(pos.getZ() - root.getZ()) <= 1
-            && level.hasChunkAt(pos) && trunk(level.getBlockState(pos)) && rooted(level, pos);
+    // Older saves kept only the unfinished block list. Recover sites from that list once.
+    List<BlockPos> legacyBases(Level level, BlockPos root, List<BlockPos> blocks) {
+        if (!timber.wideTrunk()) return List.of(root);
+        var sites = new ArrayList<BlockPos>();
+        sites.add(root);
+        for (var pos : blocks) {
+            if (sites.size() == 4) break;
+            if (!pos.equals(root) && pos.getY() == root.getY()
+                    && Math.abs(pos.getX() - root.getX()) <= 1 && Math.abs(pos.getZ() - root.getZ()) <= 1
+                    && level.hasChunkAt(pos) && trunk(level.getBlockState(pos)) && rooted(level, pos))
+                sites.add(pos);
+        }
+        return List.copyOf(sites);
     }
 
-    record Plan(List<BlockPos> blocks, int leaves) {
-        static final Plan EMPTY = new Plan(List.of(), 0);
+    record Plan(List<BlockPos> blocks, int leaves, List<BlockPos> bases) {
+        static final Plan EMPTY = new Plan(List.of(), 0, List.of());
+    }
+
+    record Selection(OrchardTree kind, Plan plan) {}
+
+    static Selection select(Level level, BlockPos stump, List<OrchardTree> kinds) {
+        Selection best = null;
+        for (var candidate : kinds) {
+            var plan = candidate.plan(level, stump);
+            if (!plan.blocks().isEmpty() && (best == null || plan.leaves() > best.plan.leaves()))
+                best = new Selection(candidate, plan);
+        }
+        return best;
     }
 
     Plan plan(Level level, BlockPos root) {
         if (!rooted(level, root)) return Plan.EMPTY;
         var bases = bases(level, root);
-        var connected = new LinkedHashSet<BlockPos>();
-        var queue = new ArrayDeque<BlockPos>();
-        connected.add(root);
-        queue.add(root);
-        while (!queue.isEmpty()) {
-            for (var p : neighbors(queue.removeFirst())) {
-                if (connected.contains(p)) continue;
-                if (!level.hasChunkAt(p)) return Plan.EMPTY;
-                if (!trunk(level.getBlockState(p))) continue;
-                if (connected.size() == MAX_SEARCH_BLOCKS) return Plan.EMPTY;
-                connected.add(p);
-                queue.add(p);
-            }
-        }
+        if (bases.isEmpty()) return Plan.EMPTY;
+        var result = TRUNKS.find(level, root, p -> true, (p, state) -> trunk(state));
+        if (!result.complete()) return Plan.EMPTY;
+        var connected = result.blocks();
 
         // Vertical shafts belong to their own rooted bases. Split any touching branches at the watershed.
         var ours = new HashSet<BlockPos>();
@@ -106,6 +140,7 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         }
         var logs = owned(connected, ours, others, OrchardTree::neighbors);
         if (!logs.contains(root) || logs.size() > MAX_TREE_BLOCKS) return Plan.EMPTY;
+        var queue = new ArrayDeque<BlockPos>();
         var depth = new HashMap<BlockPos, Integer>();
         var competing = new HashSet<BlockPos>();
         for (var log : logs) {
@@ -143,7 +178,7 @@ record OrchardTree(ResourceLocation id, Block sapling, TreeProducts.Timber timbe
         logs.stream().filter(p -> !p.equals(root)).sorted(Comparator.comparingInt((BlockPos p) -> p.getY()).reversed()
             .thenComparing(BlockPos::compareTo)).forEach(blocks::add);
         blocks.add(root);
-        return new Plan(List.copyOf(blocks), leaves.size());
+        return new Plan(List.copyOf(blocks), leaves.size(), List.copyOf(bases));
     }
 
     private static Set<BlockPos> owned(Set<BlockPos> cells, Set<BlockPos> ours, Set<BlockPos> others,

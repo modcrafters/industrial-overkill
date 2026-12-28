@@ -1,0 +1,12 @@
+{
+  "values": {
+    "minecraft:birch_log": 1,
+    "minecraft:spruce_log": 2,
+    "minecraft:jungle_log": 2,
+    "minecraft:oak_log": 3,
+    "minecraft:dark_oak_log": 3,
+    "minecraft:cherry_log": 3,
+    "minecraft:mangrove_log": 4,
+    "minecraft:acacia_log": 5
+  }
+}

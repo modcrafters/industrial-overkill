@@ -1,0 +1,8 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "ingredients": [
+    {"item": "mmdlib:basic_item_filter"},
+    {"item": "industrial_overkill:apply_colour"}
+  ],
+  "result": {"id": "industrial_overkill:overkill_item_filter_1"}
+}

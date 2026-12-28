@@ -2,10 +2,16 @@
 
 NeoForge 1.21.1 / Java 21 mod using MMDLib. The entry point is
 `net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill`; the mod ID is
-`industrial_overkill`. Machines include **Animal Gym 2.0**, **Critter Courier**, and
-**Rock Stew Factory**, **Agri-Brain**, **Ranch Controller**, and the **Omnivorous Generator**.
+`industrial_overkill`. Machines include **Animal Gym 2.0**, **Critter Courier**,
+**Rock Stew Factory**, **Agri-Brain**, **Ranch Controller**, **Polymerizer**,
+and the **Omnivorous Generator**.
 
 This is a development version. MMDLib is a required, separate mod; JEI is optional.
+
+To craft a **Pipe Blocker**, combine one copper nugget with one iron nugget.
+Modpacks must supply the copper nugget through the `c:nuggets/copper` item tag.
+Development runs use Base Metals and its OreSpawn dependency. Modpacks can
+choose any compatible provider.
 
 The XML machines use MMDLib's inherited machine features, stored processors,
 XML actions, conditional shapes, recipe chains, and resource reservation
@@ -24,6 +30,120 @@ cd industrial-overkill
 On Windows, use `gradlew.bat` in place of `./gradlew`. `build` includes the server
 GameTests; output jars are written to `build/libs/`. Use `./gradlew runClient` for
 a development client. The optional local MMDLib workflow is described below.
+
+## Basic filters
+
+MMDLib supplies the six basic item and fluid filters, pushers and pullers.
+They appear in the MMDLib creative tab and work directly with adjacent
+inventories without pipes. Older Industrial Overkill item IDs resolve to
+the MMDLib items. Previously coloured stacks retain their legacy settings.
+
+Place a Basic Item Filter or Basic Fluid Filter in the **top add-on row** to
+restrict all automated insertion and extraction for the selected inventory or
+tank group. A filter **below a puller or pusher** applies only to that module.
+All applicable filters must allow the transfer. Click the **…** button below
+an installed filter in the machine drawer or pipe collar. The editor floats
+above the main UI, leaving your inventory available. **Back** or **Esc** closes
+just the editor. You can also right-click a filter in hand or in a collar.
+The filter keeps its settings when removed.
+
+Click a ghost slot with an item (three slots) or a filled fluid container (one
+slot). The sample stays on your cursor. Right-click a slot to clear it. Filters
+match the item or fluid type and ignore quantity and components.
+
+**Whitelist** passes only listed types and starts empty, blocking everything.
+Click the mode button to switch to **Blacklist**, which passes everything except
+listed types. An empty blacklist passes everything.
+
+## Pipe channels
+
+Pipes accept standard NeoForge item and fluid insertion, including external
+auto-ejection. **Black** is the default for external machines and basic
+MMDLib modules and filters. The pipe checks destination space before accepting
+cargo. A simulation leaves the source, destination and network unchanged.
+
+* Craft **Apply Colour** from a copper ingot, redstone dust and any dye.
+  Put it in the top row to colour outgoing cargo for that connector group.
+  Attach it below an item or fluid module to select just that module's channel.
+* Combine Apply Colour with a Basic Item Filter or Basic Fluid Filter to craft
+  the corresponding Tier 1 Overkill filter. The item version has three sample
+  slots. The fluid version has one and accepts a filled container as a sample.
+  Both have a whitelist/blacklist toggle and a 16-colour picker.
+  A top-row filter controls the group in both directions. An attachment
+  takes precedence over the group colour. Choose the colour in hand or using
+  the coloured button under the add-on.
+* For example, put a green Tier 1 cobblestone whitelist under one pusher
+  and leave a second pusher plain. A puller with green Apply Colour receives
+  cobblestone first. Black can take it when the green route is full.
+
+Machines schedule their own modules across direct neighbours and pipes.
+A pipe collar runs its own modules for passive inventories such as chests.
+Pull requests reserve a shipment and the machine extracts it from a saved
+receiving buffer after arrival. A pipe break returns cargo still in transit
+or awaiting collection. Containment fields show the shipment's channel.
+
+### Filter editor XML
+
+The Tier 1 [item](src/main/resources/mmdlib/addon_editor/overkill_item_filter_1.xml)
+and [fluid](src/main/resources/mmdlib/addon_editor/overkill_fluid_filter_1.xml)
+layouts each include the corresponding MMDLib filter and the [Apply Colour palette](src/main/resources/mmdlib/addon_editor/apply_colour.xml).
+The machine drawer, collar and held item all use the same definition. Reorder the
+includes to change their placement in all three. Keep the field IDs stable
+so existing settings continue to work.
+
+### Adding a pipe resource from another mod
+
+Register the same MMDLib resource type and Industrial Overkill pipe transport on
+both logical sides during setup, before any worlds load. Reuse your existing
+`ResourceType` if you already have one. Keep its namespaced ID and the unique
+collar group ID stable across releases.
+
+```java
+static final ResourceType<GasTank> GAS = ResourceType.register("example:gas", GasTank.class);
+static final BlockCapability<GasTank, Direction> GAS_PORT =
+    BlockCapability.createSided(GAS.id(), GasTank.class);
+static final PipeResource<GasTank, GasStack> PIPE_GAS = PipeResource.register(
+    GAS, "example_gas", Component.translatable("example.gas"), 0x66ee99,
+    GAS_PORT, new GasTransport());
+```
+
+* Expose the sided block capability through NeoForge. For an MMDLib machine
+  with shared automation groups, bind the group's sided port to your handler.
+* Implement `PipeTransport<GasTank, GasStack>`. Simulate offers and extract only
+  what the capacity callback allows. Insertion simulation includes outstanding
+  reservations, so use the requested amount even when it exceeds the sample.
+  Provide a stable filter priority key, component-aware matching, a save codec
+  and a stream codec for the visual sample. Package the entire remainder in
+  **one** recovery item for collar pickup or a pipe break.
+* Register `AddonCapabilities.ADDON` and `AddonCapabilities.TRANSFER` on a
+  pusher or puller. `PipeModule.CHANNEL` is optional on routing attachments.
+  Collar-owned modules use a 20-tick interval with zero energy cost. Passive
+  connections use black. For optional filtering, enable filters in the transfer
+  spec and provide a matching MMDLib filter for your payload type.
+* For machine-installed modules, register an MMDLib `AutomationTransfers`
+  transport using the same capability. In `RegisterCapabilitiesEvent`, call
+  `PIPE_GAS.registerEndpoint(event, GasPort::new)`. The adapter implements
+  both `GasTank` and `PipeEndpoint.Adapter<GasTank, GasStack>`. Store the
+  supplied `PipeEndpoint<GasTank, GasStack>` as `endpoint()`. Forward fills
+  to `endpoint().insert(stack, simulate)` and drains to
+  `endpoint().take(max, simulate)`, converting a null result to an empty
+  stack. This lets the machine schedule transfers and pay their energy cost.
+  See `TestGas.GasPort` for a working example. Energy uses the per-tick grid.
+* In a client-only setup listener, enqueue renderer registration. The context
+  is already translated to the moving cargo. Use its cube, item or fluid
+  helpers, or draw with its pose and buffers. The pipe draws the channel
+  field even when a renderer is omitted.
+
+```java
+event.enqueueWork(() -> PipeCargoRenderer.register(PIPE_GAS, (gas, context) ->
+    context.cube(context.sprite(gas.sprite()), gas.argb())));
+```
+
+The [test gas provider](src/gymTest/java/net/modcrafters/minecraft/industrialoverkill/test/TestGas.java)
+and [client renderer](src/gymTest/java/net/modcrafters/minecraft/industrialoverkill/client/TestGasRenderer.java)
+show the registration calls. Clients and servers need matching resource IDs
+and wire codecs. Saved shipments with a missing provider remain dormant and
+are retried on the next world load.
 
 ## Wireless power
 
@@ -157,6 +277,10 @@ the six general output slots. Players and automation can stock the column,
 and harvested saplings overflow to general output when the column fills.
 Set `"wide_trunk": true` for species that can grow from four saplings in
 a 2×2 square. Both single and wide trees can use the same definition.
+If several wide trunks touch, the rig groups their bases into non-overlapping
+2×2 squares starting at the northwest corner. The first sap draw saves which
+logs share that tree's supply. Leave a gap between single trees of a
+wide-trunk species if you want to avoid forming a 2×2 square.
 
 When species share logs, the rig chooses the definition with the most matching
 leaves. Set `"requires_leaves": true` for variants such as azalea that can
@@ -167,6 +291,107 @@ branches touch, it can inspect up to 1,024 connected blocks to determine ownersh
 The rig assigns shared branches and leaves consistently when trees are equally
 close. In cutting mode it also collects natural leaves marked for decay inside
 the work area. Before cutting a loose leaf it checks for a supporting log again.
+
+## Polymerizer
+
+Only the **Polymerizer** makes **Biodegradable Plastic Sheets**. Craft the machine
+with iron ingots in the four corners, a piston at the top, a furnace between two
+copper ingots in the middle, and redstone dust at the bottom.
+
+1. Set an Arborist Rig to **No cutting**, enable sap collection, and leave one
+   empty bucket in the collecting slot. Start with a rooted birch. It's the
+   only tree that gives sap without a Tree Tap. You can collect one bucket
+   every five minutes, up to four buckets per birch.
+   Pipe the sap into the Polymerizer's 10,000 mB tank.
+2. Feed the crop slot potatoes, wheat, or sugar cane from an Agri-Brain.
+3. Supply FE and extract sheets from the output slot. At base speed each
+   sheet takes five seconds, one crop, 250 mB of Tree Sap, and 2,000 FE.
+   One bucket makes four sheets. A full output stops new batches.
+
+The recipe drawer and optional JEI category show the active recipes. Datapacks
+can add crops to `#industrial_overkill:polymerizer_crops` or change the
+[Polymerizer recipe](src/main/resources/data/industrial_overkill/recipe/polymerizer/biodegradable_plastic_sheet.json).
+
+## Tree Tap
+
+Use your first sheet to craft a **Tree Tap**. Put two copper ingots across
+the top, a stick and a Biodegradable Plastic Sheet underneath, and a bucket
+below the sheet. Mount the tap on the side of the first or second log above
+soil, with the tree rooted inside the Arborist Rig's work area.
+
+Each tap holds 1,000 mB. Drops fall from the spout as the tap collects sap.
+Look inside the open bucket to see the sap rise, or check the front gauge
+for quarter marks. Right-click to
+see how much sap is in the tap and how much remains in the tree. With Jade
+installed, looking at a tap shows both readings in mB and that tap's average
+production in mB/t. A full tap or dry tree shows 0 mB/t. The tree reading
+turns red at zero, even if the tap still holds sap. Taps fill
+while loaded and stop when full. On birch, installing a tap replaces
+bare-log collection for that trunk.
+
+All taps on one tree draw from the same finite supply, including the four
+trunks of a 2×2 tree. Bare birch collection uses that same supply. Moving a
+tap won't refill the tree. Harvested logs placed back on dirt give no sap.
+Grow a new tree from a sapling to start with a fresh supply.
+
+Watch the crown and bark to estimate how much sap is left, even on bare birch.
+
+| Sap remaining | What you'll see |
+| --- | --- |
+| Above 50% | Normal bark and foliage |
+| 26–50% | Pale streaks on the bark and patches of yellow leaves |
+| 1–25% | Cracked bark, orange and brown leaves, and an occasional falling leaf |
+| Empty | Grey bark, a brown crown, more falling leaves, and a red light on each tap |
+
+The red light reports the **tree's** supply. The gauge can still show a full
+bucket waiting for pickup. Falling leaves are cosmetic and follow Minecraft's
+particle settings. The original log and leaf blocks keep their normal drops.
+
+| Log | Ticks per mB | Time per bucket at 20 ticks/s | Buckets per tree |
+| --- | ---: | ---: | ---: |
+| Birch | 1 | 50 seconds | 4 |
+| Spruce | 2 | 1 minute 40 seconds | 8 |
+| Jungle | 2 | 1 minute 40 seconds | 16 |
+| Oak | 3 | 2 minutes 30 seconds | 8 |
+| Dark oak | 3 | 2 minutes 30 seconds | 24 |
+| Cherry | 3 | 2 minutes 30 seconds | 6 |
+| Mangrove | 4 | 3 minutes 20 seconds | 12 |
+| Acacia | 5 | 4 minutes 10 seconds | 10 |
+
+With **No cutting** and sap collection enabled, the woodpecker flies out
+with an empty bucket, spends 100 FE to collect a full tap, and brings it
+back to the perch. Keep one bucket in the collecting slot for repeated
+deliveries to the tank. Supply extra buckets to get filled buckets in
+Tree Products. If storage fills during the return trip, the bird holds
+the delivery until there is room. When the tree runs dry, the woodpecker
+brings any partial bucket back to the tank.
+
+All trees produce the same **Tree Sap**. Existing tanks, buckets, and
+recipes keep the original `industrial_overkill:birch_sap` fluid ID.
+Datapacks can set the ticks per mB in
+[`tree_tap_ticks_per_mb`](src/main/resources/data/industrial_overkill/data_maps/block/tree_tap_ticks_per_mb.json)
+and the lifetime supply in mB in
+[`tree_sap_capacity`](src/main/resources/data/industrial_overkill/data_maps/block/tree_sap_capacity.json).
+Both values must be positive. Tappable logs without a capacity entry default to 4,000 mB.
+
+### Sustainable Exploitation™
+
+Cycle the Arborist Rig's cutting control to **Sustainable Exploitation™**.
+Put Tree Taps in the bottom-right tool slot, a bucket in the collecting
+slot, an axe in the top-left slot, and matching saplings in the sapling
+column. Supply FE and leave room for sap and timber.
+
+The woodpecker installs one tap per tree and collects even if you previously
+turned sap collection off. On a dry tree, the woodpecker collects the last
+sap and recovers the tap in one peck, even without an axe. Spare taps go to
+Tree Products if the tool slot is full. Once the last tap is off, the bird
+cuts and replants the tree before flying the sap home. If the rig lacks an
+axe or enough matching saplings (four for a 2×2 trunk), the bird brings the
+sap home and leaves the tree standing for a later pass. The rig saves the exact
+base logs with the harvest, even across a pause or world reload. Each
+sapling replaces a base log that this rig cuts. Empty grass and stumps
+removed by someone else stay empty. The rig taps the next tree once it grows.
+Each installation, pickup, recovery, or block harvested costs 100 FE.
 
 ## Agri-Brain foundation
 
@@ -1150,12 +1375,18 @@ mmdlibLocalRepo=/absolute/path/to/local/maven
 mmdlibLocalVersion=2.0.0.121012-development
 ```
 
-Both projects read these settings. In the MMDLib checkout, publish your current
-working tree, including uncommitted edits:
+All three projects read these settings. To publish the current working tree,
+including uncommitted edits, run this in the MMDLib checkout:
 
 ```powershell
 .\gradlew.bat publishAllPublicationsToLocalRepository
 ```
+
+Run the same command in the Base Metals checkout to build it against that
+exact local MMDLib version. Industrial Overkill prefers `basemetalsLocalVersion`
+from the shared repository when present. Otherwise it uses the published
+`basemetals_version`, which requires MMDLib 2.0.2 or newer. Use
+`-PmmdlibUseLocal=false` to select both published versions.
 
 Animal Gym uses MMDLib's **multiblock implementation**. Rock Stew Factory uses
 `rock_stew_factory_casing.json` for the casing and declares its powered overlays

@@ -1,11 +1,25 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import net.neoforged.neoforge.items.ItemStackHandler;
+import zone.moddev.mc.lib.api.capabilities.SideConfig;
+import zone.moddev.mc.lib.api.automation.ResourceType;
+import zone.moddev.mc.lib.api.automation.ResourceGroup;
+import java.util.List;
+import zone.moddev.mc.lib.common.item.BasicTransferModules;
+import zone.moddev.mc.lib.common.item.BasicFilterItem;
+
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.DyeColor;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -13,12 +27,110 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.power.GeneratorEntity;
 import net.modcrafters.minecraft.industrialoverkill.power.OmnivorousGenerator;
+import zone.moddev.mc.lib.api.automation.AutomationInventory;
+import zone.moddev.mc.lib.gui.runtime.AddonSession;
 import zone.moddev.mc.lib.api.capabilities.IoMode;
 import zone.moddev.mc.lib.gui.drawer.BuiltinDrawers;
 
 @GameTestHolder(IndustrialOverkill.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CollarMenuTests {
+    @GameTest(template = "gym_empty")
+    public static void collarUsesOnlyTheConnectedAccessPoint(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var pipe = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:logistics_pipe"));
+        level.setBlockAndUpdate(pos, pipe.defaultBlockState());
+        var collar = CollarEntity.menuHost(level, pos);
+        var base = pos.east().below();
+        level.setBlockAndUpdate(base, Blocks.BARREL.defaultBlockState());
+        var storage = new ItemStackHandler(1);
+        var main = new ResourceGroup<>("cargo", Component.literal("Cargo"), 0, ResourceType.ITEMS,
+            IoMode.BOTH, List.of(0), List.of(), new SideConfig(IoMode.BOTH)).bind(() -> Direction.NORTH, side -> storage);
+        var top = new ResourceGroup<>("dock", main.name(), 0, ResourceType.ITEMS, IoMode.INPUT,
+            List.of(0), List.of(), new SideConfig(IoMode.INPUT)).endpoint("dock", main.id())
+            .location(base::above, () -> true).bind(() -> Direction.NORTH, side -> storage);
+        var inventory = new AutomationInventory(level.getBlockEntity(base), List.of(main, top));
+        var endpoint = new CollarMenu.Endpoint(null, inventory, List.of(top), true, true);
+        h.assertTrue(endpoint.index(0) == 1, "The first visible row maps to the extension's slots");
+        var ports = new java.util.ArrayList<PipePort>();
+        PipePort.resolve(level, collar, Direction.EAST, inventory, 0, ports);
+        PipePort.resolve(level, collar, Direction.EAST, inventory, 1, ports);
+        h.assertTrue(ports.size() == 1 && ports.getFirst().group() == top
+            && ports.getFirst().storagePosition().equals(base) && ports.getFirst().address().target().equals(base.above()),
+            "Route to the dock and reserve against its controller");
+        h.succeed();
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void installedFiltersKeepTheCollarAndCursor(GameTestHelper h) {
+        var level = h.getLevel();
+        var pos = h.absolutePos(new BlockPos(3, 2, 3));
+        var pipe = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("industrial_overkill:logistics_pipe"));
+        level.setBlockAndUpdate(pos, pipe.defaultBlockState());
+        level.setBlockAndUpdate(pos.east(), Blocks.BARREL.defaultBlockState());
+        var collar = (CollarEntity) level.getBlockEntity(pos);
+        var inventory = collar.configuration(Direction.EAST);
+        var player = h.makeMockPlayer(GameType.SURVIVAL);
+        player.setPos(pos.getX(), pos.getY(), pos.getZ());
+        var menu = new CollarMenu(1, player.getInventory(), collar, Direction.EAST, collar.endpoints(player), 1L);
+        player.containerMenu = menu;
+        var filter = (BasicFilterItem) BuiltInRegistries.ITEM.get(ResourceLocation.parse("mmdlib:basic_item_filter"));
+        inventory.slots().setStackInSlot(0, new ItemStack(filter));
+        inventory.slots().setStackInSlot(1, new ItemStack(BuiltInRegistries.ITEM.get(BasicTransferModules.ITEM_PULLER.type())));
+        int child = AutomationInventory.filterSlot(0, 1);
+        inventory.slots().setStackInSlot(child, PipeTransferTests.colour(h, DyeColor.BLACK, new ItemStack(Items.COAL)));
+        h.assertTrue(menu.openAddon(player, menu.module(child).index), "Open the Tier 1 filter palette");
+        int picker = (int) menu.addonIdentity();
+        h.assertTrue(menu.addonButton(1) == null && menu.addonButton(3) == null
+            && menu.addonButton(child).colour() == (0xff000000 | DyeColor.BLACK.getTextureDiffuseColor()), "Only configured slots expose their own button style");
+        h.assertTrue(!menu.editAddon(player, new AddonSession.Edit(picker, "channel", 16, ""))
+            && !menu.editAddon(player, new AddonSession.Edit(picker, "invalid", 0, "")), "Reject invalid colours and unknown controls");
+        for (var dye : DyeColor.values())
+            h.assertTrue(menu.editAddon(player, new AddonSession.Edit(picker, "channel", dye.getId(), ""))
+                && inventory.filter(0, 1).getCapability(PipeModule.CHANNEL) == dye
+                && menu.addonButton(child).colour() == (0xff000000 | dye.getTextureDiffuseColor()), "Direct selection of " + dye);
+        h.assertTrue(menu.editAddon(player, new AddonSession.Edit(picker, "channel", DyeColor.GREEN.getId(), ""))
+            && menu.editAddon(player, new AddonSession.Edit(picker, "", 0, ""))
+            && !menu.editAddon(player, new AddonSession.Edit(picker, "channel", 0, ""))
+            && inventory.filter(0, 1).getCapability(PipeModule.CHANNEL) == DyeColor.GREEN, "Back expires the picker and preserves the attached filter");
+        var puller = inventory.addon(0, 1);
+        inventory.slots().setStackInSlot(2, puller.copy());
+        var channel = Component.translatable("io.pipe.channel", Component.translatable("color.minecraft.green")
+            .withStyle(style -> style.withColor(DyeColor.GREEN.getTextureDiffuseColor() & 0xffffff)));
+        var baseLines = new java.util.ArrayList<Component>();
+        puller.getItem().appendHoverText(puller, Item.TooltipContext.EMPTY, baseLines, TooltipFlag.Default.NORMAL);
+        h.assertTrue(baseLines.isEmpty(), "The basic puller has no channel settings");
+        menu.setCarried(new ItemStack(Items.COAL, 12));
+        for (int local : new int[]{0, child}) {
+            h.assertTrue(menu.openAddon(player, menu.module(local).index), "Configure either row");
+            int token = (int) menu.addonIdentity();
+            h.assertTrue(menu.editAddon(player, new AddonSession.Edit(token, "samples", 0, "sample"))
+                && filter.matches(inventory.slots().getStackInSlot(local), menu.getCarried(), level.registryAccess())
+                && menu.getCarried().getCount() == 12, "Ghost samples use the original cursor");
+            if (local == child) {
+                var lines = menu.module(1).getItem().getTooltipLines(Item.TooltipContext.EMPTY, player, TooltipFlag.Default.NORMAL);
+                int at = lines.indexOf(channel);
+                var rule = filter.ruleLine(inventory.filter(0, 1));
+                h.assertTrue(at >= 0 && at + 1 < lines.size() && lines.get(at + 1).equals(rule),
+                    "The installed puller shows its own filter rule directly under the channel");
+                h.assertTrue(!menu.module(2).getItem().getTooltipLines(Item.TooltipContext.EMPTY, player, TooltipFlag.Default.NORMAL)
+                    .contains(rule), "An identical puller in another column does not inherit the rule");
+            }
+            h.assertTrue(menu.editAddon(player, new AddonSession.Edit(token, "", 0, "")) && menu.editingAddon().isEmpty()
+                && player.containerMenu == menu && menu.side() == Direction.EAST && menu.selected() == 0,
+                "Back preserves the same menu and selection");
+            h.assertTrue(menu.openAddon(player, menu.module(local).index), "Reopen the same column");
+            int reopened = (int) menu.addonIdentity();
+            h.assertTrue(!menu.editAddon(player, new AddonSession.Edit(token, "deny", 0, "")), "Previous dialog has expired");
+            inventory.slots().setStackInSlot(local, new ItemStack(filter));
+            h.assertTrue(!menu.editAddon(player, new AddonSession.Edit(reopened, "deny", 0, "")), "Replacement invalidates the edit");
+            menu.broadcastChanges();
+            h.assertTrue(menu.editingAddon().isEmpty(), "Replacement closes the overlay");
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty")
     public static void machineGroupsAreSharedAndChestSettingsBelongToEachCollar(GameTestHelper h) {
         var level = h.getLevel();

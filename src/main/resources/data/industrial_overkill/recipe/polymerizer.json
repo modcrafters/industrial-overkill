@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": [
+    "IPI",
+    "CFC",
+    "IRI"
+  ],
+  "key": {
+    "I": {"item": "minecraft:iron_ingot"},
+    "P": {"item": "minecraft:piston"},
+    "C": {"item": "minecraft:copper_ingot"},
+    "F": {"item": "minecraft:furnace"},
+    "R": {"item": "minecraft:redstone"}
+  },
+  "result": {"id": "industrial_overkill:polymerizer"}
+}

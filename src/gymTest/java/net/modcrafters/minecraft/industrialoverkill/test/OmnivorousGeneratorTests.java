@@ -71,7 +71,10 @@ public final class OmnivorousGeneratorTests {
             && arrow.common().jeiRecipes().contains(OmnivorousGenerator.ID), "The generator has a recipe drawer and JEI arrow link");
         require(arrow.tooltip(generator, ItemStack.EMPTY).equals(List.of(Component.translatable("omnivore.remaining", 792),
             Component.translatable("omnivore.rate.tip", 8))), "The arrow shows the remaining FE and burn rate on separate rows");
-        generator.loadWithComponents(generator.saveWithoutMetadata(registries), registries);
+        var savedBurn = generator.saveWithoutMetadata(registries);
+        generator.loadWithComponents(savedBurn, registries);
+        require(generator.getProgress() == 792 && generator.getBurnRate() == 8,
+            "Restoring a venting cycle preserves remaining energy and the original burn rate");
         require(fuel.extractItem(0, 64, true).getCount() == 1, "Reload reinstates the reservation on the same potato");
         replica.loadWithComponents(generator.getUpdateTag(registries), registries);
         require(ItemStack.isSameItemSameComponents(replica.displayedFuel(), potatoes) && replica.displayedFuel().getCount() == 1,

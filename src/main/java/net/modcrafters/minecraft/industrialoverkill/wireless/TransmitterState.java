@@ -36,7 +36,8 @@ public final class TransmitterState {
 
     void installedRadio(ItemStack stack) {
         DyeColor channel = stack.isEmpty() ? null : WirelessPower.channel(stack);
-        int range = stack.getItem() instanceof WirelessItem radio ? radio.antenna().tier.range : 0;
+        var transfer = WirelessPower.radio(stack);
+        int range = transfer == null ? 0 : WirelessPower.tier(transfer).range;
         if (channel == installedChannel && range == installedRange) return;
         installedChannel = channel;
         installedRange = range;

@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.power;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineDataMaps;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import java.util.ArrayList;
@@ -36,9 +37,9 @@ public record GeneratorFuel(int energy, int rate) {
         Codec.intRange(1, Integer.MAX_VALUE).fieldOf("energy").forGetter(GeneratorFuel::energy),
         Codec.intRange(1, Integer.MAX_VALUE).fieldOf("rate").forGetter(GeneratorFuel::rate)
     ).apply(instance, GeneratorFuel::new));
-    public static final DataMapType<Item, GeneratorFuel> CALORIES = DataMapType.builder(
-        ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "calories"), Registries.ITEM, CODEC)
-        .synced(CODEC, true).build();
+    static final MachineDataMaps MAPS = new MachineDataMaps();
+    public static final DataMapType<Item, GeneratorFuel> CALORIES = MAPS.define(
+        ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "calories"), Registries.ITEM, CODEC, MachineDataMaps.Sync.REQUIRED);
     private static final TagKey<Item> DENIED = TagKey.create(Registries.ITEM,
         ResourceLocation.fromNamespaceAndPath(IndustrialOverkill.MOD_ID, "generator_denied"));
 

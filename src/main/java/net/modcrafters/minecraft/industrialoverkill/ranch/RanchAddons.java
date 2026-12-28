@@ -30,7 +30,6 @@ public final class RanchAddons {
 
     public static void register(IEventBus bus) {
         ITEMS.register(bus);
-        RanchSettings.register();
         RanchToolSlot.register();
         MachineFeatureTypes.register(id("ranch_client_state"), Set.of(),
             (definition, host) -> new RanchClientState(definition.id(), (DefinedMachineEntity) host));

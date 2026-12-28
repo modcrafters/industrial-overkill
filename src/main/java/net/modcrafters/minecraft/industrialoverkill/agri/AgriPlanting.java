@@ -1,5 +1,6 @@
 package net.modcrafters.minecraft.industrialoverkill.agri;
 
+import zone.moddev.mc.lib.machine.neoforge.MachineActor;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
@@ -15,7 +16,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
-import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
 
 /** Plant through the normal item-use path so placement rules and cancellation apply. */
@@ -57,15 +57,10 @@ final class AgriPlanting {
             if (level.getBlockState(soil).canBeReplaced()
                 || !level.hasChunksAt(soil.offset(-1, 0, -1), soil.offset(1, 1, 1))) return false;
         } else if (!level.getBlockState(soil).is(Blocks.FARMLAND)) return false;
-        var player = FakePlayerFactory.get(level, AgriTilling.PROFILE);
-        if (!player.mayBuild() || !level.mayInteract(player, soil)
-            || !level.mayInteract(player, soil.above())) return false;
-        var oldPosition = player.position();
-        var oldHand = player.getMainHandItem();
-        try {
-            player.setPos(Vec3.atCenterOf(machine.getBlockPos()));
-            var seed = stored.copyWithCount(1);
-            player.setItemInHand(InteractionHand.MAIN_HAND, seed);
+        var seed = stored.copyWithCount(1);
+        try (var actor = new MachineActor(level, AgriTilling.PROFILE, machine.getBlockPos(), seed)) {
+            var player = actor.player();
+            if (!actor.mayInteract(soil) || !actor.mayInteract(soil.above())) return false;
             var hit = new BlockHitResult(Vec3.atCenterOf(soil).add(0, .5, 0), Direction.UP, soil, false);
             var result = seed.useOn(new UseOnContext(player, InteractionHand.MAIN_HAND, hit));
             if (!result.consumesAction() || level.isEmptyBlock(soil.above())) return false;
@@ -73,9 +68,6 @@ final class AgriPlanting {
             remaining.shrink(1);
             inventory.setStackInSlot(slot, remaining);
             return true;
-        } finally {
-            player.setItemInHand(InteractionHand.MAIN_HAND, oldHand);
-            player.setPos(oldPosition);
         }
     }
 }

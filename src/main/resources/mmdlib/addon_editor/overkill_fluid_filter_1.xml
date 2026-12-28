@@ -1,0 +1,4 @@
+<column xmlns="https://moddev.zone/mmdlib/addon-editor" id="colour_filter">
+    <include ref="mmdlib:basic_fluid_filter"/>
+    <include ref="industrial_overkill:apply_colour"/>
+</column>

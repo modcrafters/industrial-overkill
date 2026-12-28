@@ -25,7 +25,7 @@ import zone.moddev.mc.lib.api.capabilities.ItemStorage;
 import zone.moddev.mc.lib.api.capabilities.Role;
 import zone.moddev.mc.lib.api.capabilities.SideConfig;
 import zone.moddev.mc.lib.api.capabilities.Transfer;
-import zone.moddev.mc.lib.machine.inventory.MachineInventory;
+import zone.moddev.mc.lib.machine.recipe.GeneratorCycle;
 import zone.moddev.mc.lib.machine.neoforge.BasePoweredMachine;
 import zone.moddev.mc.lib.machine.neoforge.MachineInventoryLifecycle;
 import zone.moddev.mc.lib.machine.neoforge.MachineRecoveryItem;
@@ -41,12 +41,12 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
     @Override public TransmitterState transmitter() { return transmitter; }
     private final ItemStorage upgrades = WirelessUpgrades.generatorSlots(transmitter);
     private final FluidStorage fluids = new FluidStorage().onChange(this::setChanged);
-    private final MachineInventory burnInventory;
-    private CyclePlan burn;
+    private final GeneratorCycle cycle;
     private ItemStack displayedFuel = ItemStack.EMPTY;
     private int total;
-    private int remaining;
-    private int rate;
+    // Pre-reservation saves prepaid the fuel at ignition.
+    private int prepaid;
+    private int prepaidRate;
 
     public GeneratorEntity(BlockPos pos, BlockState state) {
         super(OmnivorousGenerator.TYPE.get(), pos, state, 32_000, 0, EXPORT);
@@ -67,16 +67,20 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
         resources.fluids(new ResourceGroup<>("byproduct", Component.translatable("omnivore.byproduct"), 0xa488bb,
             ResourceType.FLUIDS, IoMode.OUTPUT, List.of(byproduct), List.of("byproduct"), new SideConfig(IoMode.OUTPUT)), fluids);
         inventory = poweredInventory(resources.build().automation()).items("items", items).items("wireless", upgrades).fluids("fluids", fluids);
-        burnInventory = resources.recipes();
+        cycle = new GeneratorCycle(resources.recipes(), "energy");
     }
 
     @Override public ItemStorage screenItems() { return items; }
     @Override public Map<String, ItemStorage> screenInventories() { return Map.of("items", items, "upgrades", upgrades); }
     @Override public FluidStorage screenFluids() { return fluids; }
     @Override protected MachineInventoryLifecycle machineInventory() { return inventory; }
-    @Override public int getProgress() { return remaining; }
+    @Override public int getProgress() {
+        return cycle.active().map(burn -> (int) burn.remaining()).orElse(prepaid);
+    }
     @Override public int getTime() { return Math.max(1, total); }
-    public int getBurnRate() { return remaining > 0 ? rate : 0; }
+    public int getBurnRate() {
+        return cycle.active().map(burn -> (int) burn.rate()).orElse(prepaid > 0 ? prepaidRate : 0);
+    }
     /** The reserved item sent to the client for the firebox renderer. */
     public ItemStack displayedFuel() { return displayedFuel; }
 
@@ -87,45 +91,40 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
         var catalyst = rule == null ? null : rule.value();
         var fuel = GeneratorFuel.forStack(level, stack, catalyst);
         if (fuel == null) return false;
-        burn = CyclePlan.of(rule == null ? OmnivorousGenerator.ID : rule.id(), fuel.recipe(stack, catalyst), burnInventory)
-            .filter(plan -> plan.reserve(burnInventory)).orElse(null);
-        if (burn == null) return false;
+        var id = rule == null ? OmnivorousGenerator.ID : rule.id();
+        var serving = new GeneratorCycle.Fuel(id, fuel.recipe(stack, catalyst), fuel.energy(), fuel.rate());
+        if (!cycle.ignite(List.of(serving))) return false;
         total = fuel.energy();
-        remaining = total;
-        rate = fuel.rate();
         return true;
     }
 
     @Override protected void beforeMachineTick() {
-        var previousBurn = burn;
-        boolean burning = remaining > 0 || (energy.space() > 0 && !level.hasNeighborSignal(worldPosition) && loadFuel());
+        boolean wasActive = cycle.active().isPresent();
+        boolean burning = getProgress() > 0 || (energy.space() > 0 && !level.hasNeighborSignal(worldPosition) && loadFuel());
         if (burning) {
-            int generated = Math.min(remaining, rate);
-            energy.insert(generated, false);
-            remaining -= generated;
-            if (remaining == 0) finishBurn(level);
+            if (prepaid > 0) {
+                int generated = Math.min(prepaid, prepaidRate);
+                energy.insert(generated, false);
+                prepaid -= generated;
+            } else {
+                // Once ignited this generator spends fuel continuously, including overflow.
+                cycle.tick(level.random, GeneratorCycle.Overflow.VENT);
+            }
             setChanged();
         }
         var state = getBlockState();
         if (state.getValue(BlockStateProperties.LIT) != burning) {
             level.setBlock(worldPosition, state.setValue(BlockStateProperties.LIT, burning), Block.UPDATE_CLIENTS);
-        } else if (previousBurn != burn) {
+        } else if (wasActive != cycle.active().isPresent()) {
             syncToClient();
         }
     }
 
-    private void finishBurn(Level level) {
-        // Older saves already consumed the fuel and returned its container at ignition.
-        if (burn != null && !burn.finish(burnInventory, level.random)) {
-            burn.release(burnInventory);
-            LogUtils.getLogger().warn("Generator at {} lost its reserved fuel or output space", worldPosition);
-        }
-        burn = null;
-        remaining = 0;
-    }
-
     @Override public void dropContents(Level level, BlockPos pos) {
-        if (!level.isClientSide && remaining > 0) finishBurn(level);
+        if (!level.isClientSide && !cycle.dismantle(level.random)) {
+            LogUtils.getLogger().warn("Generator at {} lost its reserved fuel or output space", worldPosition);
+            cycle.reset();
+        }
         super.dropContents(level, pos);
     }
 
@@ -141,27 +140,25 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
 
     @Override protected void saveMachineData(CompoundTag tag, HolderLookup.Provider registries) {
         tag.putInt("burn_total", total);
-        tag.putInt("burn_remaining", remaining);
-        tag.putInt("burn_rate", rate);
+        tag.putInt("burn_remaining", getProgress());
+        tag.putInt("burn_rate", getBurnRate());
+        var burn = cycle.active().map(GeneratorCycle.Burn::plan).orElse(null);
         if (burn != null) {
             tag.put("burn_plan", CyclePlan.CODEC.encodeStart(registries.createSerializationContext(NbtOps.INSTANCE), burn).getOrThrow());
         }
     }
 
     @Override public void clearContent() {
-        if (burn != null) {
-            burn.release(burnInventory);
-            burn = null;
-            syncToClient();
-        }
-        total = 0;
-        remaining = 0;
-        rate = 0;
+        boolean active = cycle.active().isPresent();
+        cycle.reset();
+        total = prepaid = prepaidRate = 0;
+        if (active) syncToClient();
         super.clearContent();
     }
 
     @Override protected void saveClientData(CompoundTag tag, HolderLookup.Provider registries) {
         transmitter.write(tag);
+        var burn = cycle.active().map(GeneratorCycle.Burn::plan).orElse(null);
         if (burn != null && !burn.items().isEmpty()) {
             tag.put("burning_item", burn.items().getFirst().stack().save(registries));
         }
@@ -173,15 +170,20 @@ public final class GeneratorEntity extends BasePoweredMachine implements Transmi
     }
 
     @Override protected void loadMachineData(CompoundTag tag, HolderLookup.Provider registries) {
-        if (burn != null) burn.release(burnInventory);
-        burn = null;
+        cycle.reset();
         total = Math.max(0, tag.getInt("burn_total"));
-        rate = Math.clamp(tag.getInt("burn_rate"), 0, total);
-        remaining = rate == 0 ? 0 : Math.clamp(tag.getInt("burn_remaining"), 0, total);
-        if (remaining > 0 && tag.contains("burn_plan")) {
-            burn = CyclePlan.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("burn_plan"))
-                .result().filter(plan -> plan.restore(burnInventory)).orElse(null);
-            if (burn == null) remaining = 0;
+        int rate = Math.clamp(tag.getInt("burn_rate"), 0, total);
+        int remaining = rate == 0 ? 0 : Math.clamp(tag.getInt("burn_remaining"), 0, total);
+        prepaid = prepaidRate = 0;
+        if (remaining == 0) return;
+        if (!tag.contains("burn_plan")) {
+            prepaid = remaining;
+            prepaidRate = rate;
+            return;
+        }
+        var plan = CyclePlan.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), tag.get("burn_plan")).result();
+        if (plan.isEmpty() || !cycle.restore(new GeneratorCycle.Burn(plan.get(), total, remaining, rate))) {
+            LogUtils.getLogger().warn("Generator at {} could not restore its reserved burn", worldPosition);
         }
     }
 

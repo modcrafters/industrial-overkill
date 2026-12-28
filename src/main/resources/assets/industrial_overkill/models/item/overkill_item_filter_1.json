@@ -1,0 +1,8 @@
+{
+  "parent": "mmdlib:item/basic_filter",
+  "textures": {
+    "frame": "minecraft:block/gold_block",
+    "stripe": "minecraft:block/lime_concrete",
+    "outer": "minecraft:block/light_blue_concrete"
+  }
+}

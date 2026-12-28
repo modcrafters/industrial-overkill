@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.ranch;
 
+import zone.moddev.mc.lib.machine.feature.AreaScan;
+
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -25,8 +27,7 @@ final class RanchHerdCycle {
             if (animal != null) return animal;
         }
         area = bounds;
-        animals = level.getEntitiesOfClass(Animal.class, bounds, Animal::isAlive).stream()
-            .map(Animal::getUUID).toList();
+        animals = AreaScan.snapshot(level, bounds, Animal.class, Animal::isAlive);
         next = 0;
         expectedBirths = 0;
         scannedMates.clear();

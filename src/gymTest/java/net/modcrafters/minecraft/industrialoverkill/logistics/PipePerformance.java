@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import zone.moddev.mc.lib.common.item.BasicTransferModules;
+
 import com.mojang.logging.LogUtils;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -36,8 +38,8 @@ import zone.moddev.mc.lib.api.capabilities.RelativeFace;
 @EventBusSubscriber(modid = "industrial_overkill")
 public final class PipePerformance {
     private static final int TICKS = 3000;
-    private static final int BATCH = TransferModules.ITEM_BATCH;
-    private static final int PERIOD = TransferModules.INTERVAL;
+    private static final int BATCH = BasicTransferModules.ITEM_BATCH;
+    private static final int PERIOD = BasicTransferModules.INTERVAL;
     private static Samples recording;
 
     private static final class Samples {
@@ -138,7 +140,7 @@ public final class PipePerformance {
         sample(name + "_idle", false);
         h.runAtTickTime(at, () -> {
             for (var lane : lanes) {
-                var pusher = new ItemStack(BuiltInRegistries.ITEM.get(TransferModules.ITEM_PUSHER.type()));
+                var pusher = new ItemStack(BuiltInRegistries.ITEM.get(BasicTransferModules.ITEM_PUSHER.type()));
                 h.assertTrue(lane.sender.slots().insertItem(0, pusher, false).isEmpty(), "Cannot install pusher");
             }
         });

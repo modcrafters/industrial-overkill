@@ -2,13 +2,29 @@
 
 ## [Unreleased]
 
-For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.0.4.121012+Neo`. JEI is optional.
+For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.1.1.121012+Neo`. JEI is optional.
+
+Industrial Overkill no longer supplies copper nuggets or their ingot conversion recipes. Modpacks need a source of `c:nuggets/copper` for Pipe Blockers. Base Metals is one option. Convert any existing Industrial Overkill copper nuggets to ingots before updating.
 
 ### New since v0.0.1-alpha
 
+- **Polymerizer.** Turn one potato, wheat, or sugar cane and 250 mB of Tree Sap from the Arborist Rig into a Biodegradable Plastic Sheet. Each sheet costs 2,000 FE and takes five seconds at base speed. Sheets are exclusive to the Polymerizer. The recipe drawer and JEI show the accepted crops.
+
+- **Tree Tap.** Collect sap from bare birch to make the first plastic sheet, then craft a tap for any of eight Overworld tree species. Attach it to the first or second log above soil. Each tap holds one bucket. Jade shows the tap's buffer, production rate in mB/t, and remaining sap in the tree. The woodpecker carries an empty bucket out and brings Tree Sap back to the rig. Birch Sap is now called Tree Sap and keeps its original fluid ID.
+
+- **Sustainable Exploitation™.** Each tree has a finite sap supply shared by all taps and bare birch collection. Right-click a tap to see both amounts. The new Arborist Rig mode installs taps. When a tree runs dry, the woodpecker collects the last sap and recovers the tap in one peck. With an axe and enough matching saplings, it cuts and replants the tree on the same visit. Datapacks can tune each species' lifetime yield in `tree_sap_capacity`.
+
+- **Drying trees.** Bark fades and leaves turn yellow at half supply. At a quarter, the bark cracks and dry leaves begin to fall. A depleted tree has grey bark, brown leaves, and a red warning light on each tap.
+
+- **Filters and transfer modules.** MMDLib now supplies the basic item and fluid filters, pushers and pullers. Install a filter in the top row to control an entire inventory or tank group, or attach it below a module to filter only that module. Use the settings button to edit samples and switch between whitelist and blacklist.
+
+- **Pipe channels.** Use Apply Colour or a Tier 1 Overkill item or fluid filter to route cargo on one of 16 channels. Black is the default for basic modules and external machines. The containment field shows the channel in transit. Pipes also accept items and fluids pushed directly by other mods.
+
+- **Moving machines.** Use the MMD Wrench to rotate machines, copy side and redstone settings, or pack eligible machines with their contents and progress intact. Placement checks for space around the machine, including the Agri-Brain landing dock and Ranch Controller antenna mount.
+
 - **Basic Logistics Pipes.** Watch packages travel one block per second. Basic pullers and pushers move up to four items or 250 mB per second, with separate filters for each direction. Open any pipe to configure connections, set priorities or recover stranded cargo. Stuck packages get first claim on compatible requests and travel whole, even if a destination can only accept part of the delivery. Seal a face with a Pipe Blocker to keep neighboring networks separate. Use redstone dust on a pipe or craft it with the pipe to add energy transfer. Connected upgraded pipes share 256 FE/t. Optional Jade integration shows connection, cargo and power status.
 
-- **Arborist Rig.** A mechanical woodpecker flies directly between jobs and detours around obstacles. A three-slot sapling column supports input and output, with overflow into six general output slots. From its perch it scans the work area with green eye beams. A root inside the work area qualifies the whole tree, up to 512 logs and leaves combined. The rig collects loose items around each harvested block, including detached cocoa beans. Cutting modes harvest one tree at a time, with optional replanting for single and 2×2 trunks. The `industrial_overkill:arborist_trees` block data map defines the log and leaf blocks or tags for each sapling. It includes the vanilla Overworld trees and huge fungi, and datapacks can add modded species. In No cutting mode it can tap a trunk once per recovery period and pick the ripe cocoa attached to it before returning home. Hive Care harvests smoked, full hives for honey bottles, honeycomb, or alternating yields. A shared shears slot serves leaves, fruit, and honeycomb. The woodpecker pecks through reachable ground-level leaves when foliage encloses the stump. Datapacks can add fruit and sap sources through the `industrial_overkill:arborist_fruit` and `industrial_overkill:arborist_sap` block data maps.
+- **Arborist Rig.** A mechanical woodpecker flies directly between jobs and detours around obstacles. A three-slot sapling column supports input and output, with overflow into six general output slots. From its perch it scans the work area with green eye beams. A root inside the work area qualifies the whole tree, up to 512 logs and leaves combined. The rig collects loose items around each harvested block, including detached cocoa beans. Cutting modes harvest one tree at a time, with optional replanting for single and 2×2 trunks. The `industrial_overkill:arborist_trees` block data map defines the log and leaf blocks or tags for each sapling. It includes the vanilla Overworld trees and huge fungi, and datapacks can add modded species. In No cutting mode it can collect sap and pick ripe cocoa. Hive Care harvests smoked, full hives for honey bottles, honeycomb, or alternating yields. A shared shears slot serves leaves, fruit, and honeycomb. The woodpecker pecks through reachable ground-level leaves when foliage encloses the stump. Datapacks can configure fruit, bare birch yields and tap rates through the `arborist_fruit`, `arborist_sap` and `tree_tap_ticks_per_mb` block data maps.
 
 - **Agri-Brain cactus spacing.** The drone leaves the four sides of a cactus free of new plantings, including when replanting after harvest. Diagonal plots remain available. Datapacks can give other blocks the same clearance with the `industrial_overkill:agri_brain_needs_clear_sides` block tag.
 

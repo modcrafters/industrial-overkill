@@ -1,0 +1,12 @@
+{
+  "type": "industrial_overkill:polymerizer",
+  "inputs": {
+    "sap": [{"fluids": "industrial_overkill:birch_sap", "amount": 250}],
+    "crop": [{"items": {"tag": "industrial_overkill:polymerizer_crops"}}],
+    "energy": [{"energy": 2000}]
+  },
+  "outputs": {
+    "output": [{"item": {"id": "industrial_overkill:biodegradable_plastic_sheet"}}]
+  },
+  "time": 100
+}

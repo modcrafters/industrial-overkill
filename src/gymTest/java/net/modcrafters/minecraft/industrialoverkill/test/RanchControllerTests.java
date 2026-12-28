@@ -455,7 +455,7 @@ public final class RanchControllerTests {
         var second = h.spawn(EntityType.PIG, new BlockPos(4, 2, 4));
         var mountPos = ranch.getBlockPos().above();
         var mount = h.getLevel().getBlockState(mountPos);
-        require(net.modcrafters.minecraft.industrialoverkill.agri.AgriDockBlock.isRanchMount(mount)
+        require(ranch.hasExtension("antenna")
             && mount.getCollisionShape(h.getLevel(), mountPos).bounds().maxY == .5, "The antenna reserves half a block above the controller");
         ranch.energy.setStored(200);
         ranch.serverTick();

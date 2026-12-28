@@ -1,5 +1,7 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.client.TargetIndicator;
+import zone.moddev.mc.lib.client.WorldLink;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
@@ -8,7 +10,6 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Vector3f;
 import zone.moddev.mc.lib.machine.neoforge.DefinedMachineEntity;
@@ -24,10 +25,8 @@ final class AgriDroneScanner {
         var client = Minecraft.getInstance();
         if (lens.distanceToSqr(client.gameRenderer.getMainCamera().getPosition()) > 64 * 64) return;
         var level = machine.getLevel();
-        double height = surfaceHeight(level, soil);
-        if (height == 0) return;
-
-        var surface = Vec3.atBottomCenterOf(soil).add(0, height + .015, 0);
+        var surface = TargetIndicator.surface(level, soil, .015).orElse(null);
+        if (surface == null) return;
         var source = lens.subtract(surface);
         // Local +Z follows this row. Local X runs front-to-back through the machine.
         var forward = Vec3.atLowerCornerOf(travel.getNormal());
@@ -40,18 +39,12 @@ final class AgriDroneScanner {
         pose.pushPose();
         pose.translate(surface.x - controller.getX(), surface.y - controller.getY(), surface.z - controller.getZ());
         pose.mulPose(Axis.YP.rotationDegrees(-travel.toYRot()));
-        var matrix = pose.last();
-        // A faint fan widens from the lens into a bright, narrow stripe on the block.
-        int fan = 0x24000000 | color;
-        vertices.addVertex(matrix, sourceX - .025f, (float) source.y, sourceZ).setColor(fan);
-        vertices.addVertex(matrix, sourceX + .025f, (float) source.y, sourceZ).setColor(fan);
-        vertices.addVertex(matrix, HALF_WIDTH, 0, sweep).setColor(fan);
-        vertices.addVertex(matrix, -HALF_WIDTH, 0, sweep).setColor(fan);
-        int stripe = 0xed000000 | color;
-        vertices.addVertex(matrix, -HALF_WIDTH, 0, sweep - .018f).setColor(stripe);
-        vertices.addVertex(matrix, HALF_WIDTH, 0, sweep - .018f).setColor(stripe);
-        vertices.addVertex(matrix, HALF_WIDTH, 0, sweep + .018f).setColor(stripe);
-        vertices.addVertex(matrix, -HALF_WIDTH, 0, sweep + .018f).setColor(stripe);
+        var matrix = pose.last().pose();
+        var half = new Vec3(HALF_WIDTH, 0, 0);
+        new WorldLink(new Vec3(sourceX, source.y, sourceZ), new Vec3(0, 0, sweep))
+            .ribbon(vertices, matrix, new Vec3(.025, 0, 0), half, 0x24000000 | color);
+        new WorldLink(new Vec3(0, 0, sweep - .018), new Vec3(0, 0, sweep + .018))
+            .ribbon(vertices, matrix, half, half, 0xed000000 | color);
         pose.popPose();
 
         long tick = level.getGameTime();
@@ -71,13 +64,5 @@ final class AgriDroneScanner {
                 spark.setLifetime(4);
             }
         }
-    }
-
-    private static double surfaceHeight(Level level, BlockPos pos) {
-        var state = level.getBlockState(pos);
-        var shape = state.getShape(level, pos);
-        double solid = shape.isEmpty() ? 0 : shape.max(Direction.Axis.Y);
-        var fluid = state.getFluidState();
-        return fluid.isEmpty() ? solid : Math.max(solid, fluid.getHeight(level, pos));
     }
 }

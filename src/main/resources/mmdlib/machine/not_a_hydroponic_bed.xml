@@ -8,6 +8,15 @@
                   texture="industrial_overkill:block/agricultural/not_a_hydroponic_bed/front_powered" emissive="true"
                   when="$processors.grower.status == 'RUNNING' &amp;&amp; !$processors.grower.paused &amp;&amp; !$processors.grower.held"/>
   </appearance>
+  <extensions>
+    <extension id="crop_space" block="industrial_overkill:planting_bed_crop_space" offset="0 1 0"
+               rotate="false" hardness="3.5" sound="metal" collision="false" required-for-processing="true">
+      <appearance model="industrial_overkill:block/planting_bed_crop_space"/>
+      <shapes>
+        <shape bounds="3 0 3 13 8.5 13"/>
+      </shapes>
+    </extension>
+  </extensions>
   <shapes>
     <shape id="base" bounds="0 0 0 16 14.5 16" when="true"/>
     <shape id="north_rim" bounds="0 14.5 0 16 16 3" when="true"/>

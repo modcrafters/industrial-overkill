@@ -1,106 +1,101 @@
 package net.modcrafters.minecraft.industrialoverkill.wireless;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.WeakHashMap;
-import java.util.stream.Collectors;
 import java.util.function.BooleanSupplier;
-import java.util.function.IntUnaryOperator;
+import java.util.function.IntConsumer;
+import java.util.function.LongConsumer;
+import java.util.stream.Collectors;
+
 import net.minecraft.core.BlockPos;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.DyeColor;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.energy.IEnergyStorage;
-import net.neoforged.neoforge.event.tick.LevelTickEvent;
+import zone.moddev.mc.lib.api.automation.AreaEffect;
+import zone.moddev.mc.lib.api.capabilities.EnergyBuffer;
 
-/** Only ticking endpoints participate. The frame is drained at the end of each level tick. */
-public final class WirelessGrid {
-    private static final Map<ServerLevel, WirelessGrid> FRAMES = new WeakHashMap<>();
-    private final Map<Long, List<Source>> chunks = new HashMap<>();
-    private final List<Sink> receivers = new ArrayList<>();
-    private int maxRange;
+/** Each receiver prefers its previous in-range transmitter on the same channel. */
+final class WirelessGrid {
+    private static final AreaEffect<DyeColor, Supply> POWER = new AreaEffect<>();
 
-    public static final class Link {
+    private WirelessGrid() {}
+
+    static final class Link {
         BlockPos source;
         int received;
         long totalReceived;
     }
-    private record Source(BlockEntity host, DyeColor color, WirelessTier tier, AABB bounds, IntUnaryOperator extract, BooleanSupplier valid,
-                          List<Sink> targets) {}
-    private record Sink(BlockEntity host, DyeColor color, WirelessTier tier, IEnergyStorage storage, Link link, BooleanSupplier valid) {}
 
-    public static void emit(BlockEntity host, DyeColor color, WirelessTier tier, IntUnaryOperator extract, BooleanSupplier valid) {
-        if (!(host.getLevel() instanceof ServerLevel level)) return;
-        var frame = FRAMES.computeIfAbsent(level, ignored -> new WirelessGrid());
-        frame.maxRange = Math.max(frame.maxRange, tier.range);
-        frame.chunks.computeIfAbsent(new ChunkPos(host.getBlockPos()).toLong(), ignored -> new ArrayList<>())
-            .add(new Source(host, color, tier, WirelessPower.workBounds(host.getBlockPos(), tier.range), extract, valid, new ArrayList<>()));
+    private record Supply(int rate, EnergyBuffer buffer, LongConsumer overflow, IntConsumer sent, List<Sink> targets) {}
+    private record Sink(BlockPos pos, int rate, IEnergyStorage storage, Link link, BooleanSupplier active) {}
+
+    static void emit(BlockEntity host, DyeColor colour, WirelessTier tier, EnergyBuffer buffer,
+                     LongConsumer overflow, IntConsumer sent, BooleanSupplier valid) {
+        POWER.source(host, colour, WirelessPower.workBounds(host.getBlockPos(), tier.range),
+            new Supply(tier.rate, buffer, overflow, sent, new ArrayList<>()), valid, WirelessGrid::dispatch);
     }
 
-    static void receive(BlockEntity host, DyeColor color, WirelessTier tier, IEnergyStorage storage, Link link, BooleanSupplier valid) {
-        if (host.getLevel() instanceof ServerLevel level)
-            FRAMES.computeIfAbsent(level, ignored -> new WirelessGrid()).receivers.add(new Sink(host, color, tier, storage, link, valid));
+    static void receive(BlockEntity host, DyeColor colour, WirelessTier tier, IEnergyStorage storage,
+                        Link link, BooleanSupplier valid) {
+        var previous = link.source;
+        link.source = null;
+        link.received = 0;
+        POWER.target(host, colour, valid, (sources, active) -> {
+            var source = select(host, previous, sources);
+            if (source == null) return;
+            link.source = source.host().getBlockPos();
+            source.value().targets.add(new Sink(host.getBlockPos(), tier.rate, storage, link, active));
+        });
     }
 
-    private Source find(Sink sink) {
-        var pos = sink.host.getBlockPos();
+    private static AreaEffect.Source<Supply> select(BlockEntity host, BlockPos previous, List<AreaEffect.Source<Supply>> sources) {
+        AreaEffect.Source<Supply> nearest = null;
         double best = Double.POSITIVE_INFINITY;
-        Source nearest = null;
-        for (int x = (pos.getX() - maxRange) >> 4; x <= (pos.getX() + maxRange) >> 4; x++) {
-            for (int z = (pos.getZ() - maxRange) >> 4; z <= (pos.getZ() + maxRange) >> 4; z++) {
-                for (var source : chunks.getOrDefault(ChunkPos.asLong(x, z), List.of())) {
-                    var other = source.host.getBlockPos();
-                    if (source.color != sink.color || !source.bounds.contains(pos.getX(), pos.getY(), pos.getZ())
-                        || source.host.isRemoved() || !source.valid.getAsBoolean()) continue;
-                    if (other.equals(sink.link.source)) return source;
-                    double distance = pos.distSqr(other);
-                    if (distance < best || distance == best && (nearest == null || other.compareTo(nearest.host.getBlockPos()) < 0)) {
-                        nearest = source;
-                        best = distance;
-                    }
-                }
+        for (var source : sources) {
+            if (source.host() == host) continue;
+            var pos = source.host().getBlockPos();
+            if (pos.equals(previous)) return source;
+            double distance = host.getBlockPos().distSqr(pos);
+            if (distance < best || distance == best && (nearest == null || pos.compareTo(nearest.host().getBlockPos()) < 0)) {
+                nearest = source;
+                best = distance;
             }
         }
         return nearest;
     }
 
-    public static void finishTick(LevelTickEvent.Post event) {
-        if (!(event.getLevel() instanceof ServerLevel level)) return;
-        var frame = FRAMES.remove(level);
-        if (frame == null) return;
-        for (var sink : frame.receivers) {
-            sink.link.received = 0;
-            var source = sink.host.isRemoved() || !sink.valid.getAsBoolean() ? null : frame.find(sink);
-            sink.link.source = source == null ? null : source.host.getBlockPos();
-            if (source != null) source.targets.add(sink);
+    private static void dispatch(AreaEffect.Source<Supply> source) {
+        var supply = source.value();
+        if (source.host() instanceof TransmitterState.Source transmitter) {
+            transmitter.transmitter().updateReceivers(supply.targets.stream().map(Sink::pos).collect(Collectors.toUnmodifiableSet()));
         }
-        for (var sources : frame.chunks.values()) {
-            for (var source : sources) {
-                if (source.host instanceof TransmitterState.Source transmitter) {
-                    var previous = transmitter.transmitter().receivers();
-                    if (previous.size() != source.targets.size()
-                        || source.targets.stream().anyMatch(sink -> !previous.contains(sink.host.getBlockPos()))) {
-                        transmitter.transmitter().updateReceivers(source.targets.stream()
-                            .map(sink -> sink.host.getBlockPos()).collect(Collectors.toUnmodifiableSet()));
-                    }
-                }
-                int budget = source.tier.rate;
-                int size = source.targets.size();
-                for (int i = 0; i < size && budget > 0; i++) {
-                    var sink = source.targets.get((int) Math.floorMod(level.getGameTime() + i, size));
-                    // All sinks are our own buffers. Debit only their advertised space; credit only actual extraction.
-                    int space = sink.storage.receiveEnergy(Math.min(budget, sink.tier.rate), true);
-                    if (space <= 0) continue;
-                    int extracted = source.extract.applyAsInt(space);
-                    sink.link.received = sink.storage.receiveEnergy(extracted, false);
-                    sink.link.totalReceived += sink.link.received;
-                    budget -= extracted;
-                }
-            }
+        int size = supply.targets.size();
+        int budget = supply.rate;
+        long tick = source.host().getLevel().getGameTime();
+        for (int i = 0; i < size && budget > 0; i++) {
+            var sink = supply.targets.get(Math.floorMod(tick + i, size));
+            int delivered = deliver(supply.buffer, sink.storage, Math.min(budget, sink.rate), supply.overflow,
+                () -> source.active().getAsBoolean() && sink.active.getAsBoolean());
+            sink.link.received = delivered;
+            sink.link.totalReceived += delivered;
+            if (delivered > 0) supply.sent.accept(delivered);
+            budget -= delivered;
         }
+    }
+
+    /** Extraction can synchronously disconnect a radio or refill either buffer. */
+    static int deliver(EnergyBuffer source, IEnergyStorage receiver, int limit, LongConsumer overflow, BooleanSupplier active) {
+        if (source == receiver || limit <= 0 || !active.getAsBoolean()) return 0;
+        int space = Math.min(limit, receiver.receiveEnergy(limit, true));
+        if (space <= 0 || !active.getAsBoolean()) return 0;
+        int sent = source.extractEnergy(space, false);
+        if (sent <= 0) return 0;
+        int delivered = active.getAsBoolean() ? Math.clamp(receiver.receiveEnergy(sent, false), 0, sent) : 0;
+        if (delivered < sent) {
+            int rejected = sent - delivered;
+            long pending = rejected - source.refundExtraction(rejected);
+            if (pending > 0) overflow.accept(pending);
+        }
+        return delivered;
     }
 }

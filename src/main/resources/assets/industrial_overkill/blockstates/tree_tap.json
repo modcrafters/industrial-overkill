@@ -1,0 +1,28 @@
+{
+  "multipart": [
+    {"when":{"facing":"north"},"apply":{"model":"industrial_overkill:block/tree_tap"}},
+    {"when":{"facing":"east"},"apply":{"model":"industrial_overkill:block/tree_tap","y":90}},
+    {"when":{"facing":"south"},"apply":{"model":"industrial_overkill:block/tree_tap","y":180}},
+    {"when":{"facing":"west"},"apply":{"model":"industrial_overkill:block/tree_tap","y":270}},
+    {"when":{"facing":"north","fill":"1|2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_1"}},
+    {"when":{"facing":"east","fill":"1|2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_1","y":90}},
+    {"when":{"facing":"south","fill":"1|2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_1","y":180}},
+    {"when":{"facing":"west","fill":"1|2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_1","y":270}},
+    {"when":{"facing":"north","fill":"2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_2"}},
+    {"when":{"facing":"east","fill":"2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_2","y":90}},
+    {"when":{"facing":"south","fill":"2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_2","y":180}},
+    {"when":{"facing":"west","fill":"2|3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_2","y":270}},
+    {"when":{"facing":"north","fill":"3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_3"}},
+    {"when":{"facing":"east","fill":"3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_3","y":90}},
+    {"when":{"facing":"south","fill":"3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_3","y":180}},
+    {"when":{"facing":"west","fill":"3|4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_3","y":270}},
+    {"when":{"facing":"north","fill":"4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_4"}},
+    {"when":{"facing":"east","fill":"4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_4","y":90}},
+    {"when":{"facing":"south","fill":"4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_4","y":180}},
+    {"when":{"facing":"west","fill":"4"},"apply":{"model":"industrial_overkill:block/tree_tap_fill_4","y":270}},
+    {"when":{"facing":"north","dry":"true"},"apply":{"model":"industrial_overkill:block/tree_tap_dry"}},
+    {"when":{"facing":"east","dry":"true"},"apply":{"model":"industrial_overkill:block/tree_tap_dry","y":90}},
+    {"when":{"facing":"south","dry":"true"},"apply":{"model":"industrial_overkill:block/tree_tap_dry","y":180}},
+    {"when":{"facing":"west","dry":"true"},"apply":{"model":"industrial_overkill:block/tree_tap_dry","y":270}}
+  ]
+}

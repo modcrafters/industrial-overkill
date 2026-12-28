@@ -1,9 +1,9 @@
 package net.modcrafters.minecraft.industrialoverkill.client;
 
+import zone.moddev.mc.lib.gui.client.recipe.RecipeGrid;
+import zone.moddev.mc.lib.gui.client.recipe.MachineRecipeView;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicLong;
-import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
@@ -15,9 +15,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.lifecycle.FMLClientSetupEvent;
-import net.neoforged.neoforge.client.event.RecipesUpdatedEvent;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.TagsUpdatedEvent;
 import net.neoforged.neoforge.registries.datamaps.DataMapsUpdatedEvent;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
 import net.modcrafters.minecraft.industrialoverkill.power.GeneratorBurnArrow;
@@ -28,25 +26,24 @@ import zone.moddev.mc.lib.gui.client.DefaultElementBehavior;
 import zone.moddev.mc.lib.gui.client.DrawerFactories;
 import zone.moddev.mc.lib.gui.client.DrawerOpener;
 import zone.moddev.mc.lib.gui.client.ElementBehaviors;
+import zone.moddev.mc.lib.gui.client.recipe.ProjectedRecipeCatalog;
 import zone.moddev.mc.lib.gui.client.recipe.RecipeCatalog;
 import zone.moddev.mc.lib.gui.client.recipe.RecipeDrawer;
 
 @EventBusSubscriber(modid = IndustrialOverkill.MOD_ID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
 public final class GeneratorRecipeCatalog implements RecipeCatalog {
-    public record Entry(ResourceLocation id, boolean food, FarmRecipeView view) {}
+    public record Entry(ResourceLocation id, boolean food, MachineRecipeView view) {}
 
-    private static final AtomicLong REVISION = new AtomicLong();
-    private ClientLevel level;
-    private long seenRevision = -1;
-    private List<Group> groups = List.of();
+    private static final ProjectedRecipeCatalog<Entry> CATALOG = new ProjectedRecipeCatalog<>(
+        GeneratorRecipeCatalog::recipes, (a, b) -> 0, GeneratorRecipeCatalog::project, (group, choice) -> false);
+
+    public static List<Entry> entries() { return CATALOG.entries(); }
 
     @SubscribeEvent
     public static void setup(FMLClientSetupEvent event) {
         event.enqueueWork(() -> {
-            NeoForge.EVENT_BUS.addListener((RecipesUpdatedEvent updated) -> REVISION.incrementAndGet());
-            NeoForge.EVENT_BUS.addListener((TagsUpdatedEvent updated) -> REVISION.incrementAndGet());
             NeoForge.EVENT_BUS.addListener((DataMapsUpdatedEvent updated) -> {
-                if (updated.getRegistryKey().equals(Registries.ITEM)) REVISION.incrementAndGet();
+                if (updated.getRegistryKey().equals(Registries.ITEM)) ProjectedRecipeCatalog.invalidate();
             });
             DrawerFactories.GLOBAL.register(OmnivorousGenerator.RECIPES, (screen, definition) ->
                 new RecipeDrawer(screen, definition, new GeneratorRecipeCatalog()));
@@ -62,6 +59,8 @@ public final class GeneratorRecipeCatalog implements RecipeCatalog {
 
     public static List<Entry> recipes(ClientLevel level) {
         if (level == null) return List.of();
+        var grid = RecipeGrid.find(OmnivorousGenerator.ID)
+            .orElse(RecipeGrid.DEFAULT);
         var entries = new ArrayList<Entry>();
         var catalysts = GeneratorCatalyst.rules(level).values();
         for (var id : BuiltInRegistries.ITEM.keySet().stream().sorted().toList()) {
@@ -71,31 +70,28 @@ public final class GeneratorRecipeCatalog implements RecipeCatalog {
             var food = stack.getFoodProperties(null);
             boolean edible = food != null && food.nutrition() > 0;
             var recipeId = OmnivorousGenerator.ID.withPath("burn/" + id.getNamespace() + "/" + id.getPath());
-            entries.add(entry(recipeId, edible, stack, fuel, null));
+            entries.add(entry(grid, recipeId, edible, stack, fuel, null));
             for (var rule : catalysts) {
                 var catalyst = rule.value();
                 var variant = recipeId.withPath("catalyzed/" + rule.id().getNamespace() + "/" + rule.id().getPath()
                     + "/" + id.getNamespace() + "/" + id.getPath());
-                entries.add(entry(variant, edible, stack, GeneratorFuel.forStack(level, stack, catalyst), catalyst));
+                entries.add(entry(grid, variant, edible, stack, GeneratorFuel.forStack(level, stack, catalyst), catalyst));
             }
         }
         return List.copyOf(entries);
     }
 
-    private static Entry entry(ResourceLocation id, boolean food, ItemStack stack, GeneratorFuel fuel, GeneratorCatalyst catalyst) {
+    private static Entry entry(RecipeGrid grid, ResourceLocation id, boolean food, ItemStack stack, GeneratorFuel fuel, GeneratorCatalyst catalyst) {
         var stats = Component.translatable("omnivore.serving", fuel.energy(), fuel.rate());
-        return new Entry(id, food, new FarmRecipeView(fuel.recipe(stack, catalyst), stats));
+        return new Entry(id, food, new MachineRecipeView(fuel.recipe(stack, catalyst), grid, stats));
     }
 
-    @Override public List<Group> groups() {
-        var current = Minecraft.getInstance().level;
-        long revision = REVISION.get();
-        if (current == level && revision == seenRevision) return groups;
-        level = current;
-        seenRevision = revision;
+    @Override public List<Group> groups() { return CATALOG.groups(); }
+
+    private static List<Group> project(List<Entry> entries) {
         var foods = new ArrayList<Choice>();
         var fuels = new ArrayList<Choice>();
-        for (var entry : recipes(current)) {
+        for (var entry : entries) {
             var choices = entry.food() ? foods : fuels;
             choices.add(new Choice(entry.id().toString(), entry.view()));
         }
@@ -104,7 +100,7 @@ public final class GeneratorRecipeCatalog implements RecipeCatalog {
             new ItemStack(Items.POTATO), foods));
         if (!fuels.isEmpty()) available.add(new Group("fuel", Component.translatable("omnivore.recipes.fuel"),
             new ItemStack(Items.COAL), fuels));
-        return groups = List.copyOf(available);
+        return List.copyOf(available);
     }
 
     @Override public boolean select(Group group, Choice choice) { return false; }

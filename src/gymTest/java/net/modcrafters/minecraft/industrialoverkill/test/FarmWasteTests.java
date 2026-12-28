@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.material.Fluids;
 import net.neoforged.neoforge.fluids.FluidStack;
@@ -216,6 +217,51 @@ public final class FarmWasteTests {
             .findFirst().orElseThrow(() -> new AssertionError("Missing ranching casing lights"));
         require(VisualCondition.compile(lights.when(), snapshot).test(snapshot) == lit,
             "Tracking clients see the casing lights " + (lit ? "lit" : "off"));
+    }
+
+    @GameTest(template = "gym_empty")
+    public static void polymerizerPressesCropsAndSapIntoMachineOnlySheets(GameTestHelper h) {
+        var machine = place(h, "polymerizer", new BlockPos(2, 2, 2));
+        var screen = Screens.get(machine.definition.id()).orElseThrow().screen();
+        requireRecipeBook(machine, screen.find("generated_progress").orElseThrow());
+        var sheet = FarmSupplies.BIODEGRADABLE_PLASTIC_SHEET.get();
+        var level = h.getLevel();
+        var crafting = level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING);
+        require(crafting.stream().anyMatch(recipe -> recipe.value().getResultItem(level.registryAccess())
+                .is(machine.getBlockState().getBlock().asItem())), "The Polymerizer itself is craftable");
+        require(crafting.stream().noneMatch(recipe -> recipe.value().getResultItem(level.registryAccess()).is(sheet)),
+            "Biodegradable plastic sheets have no manual crafting recipe");
+        var tap = BuiltInRegistries.ITEM.get(FarmSupplies.id("tree_tap"));
+        require(crafting.stream().anyMatch(recipe -> recipe.value().getResultItem(level.registryAccess()).is(tap)
+                && recipe.value().getIngredients().stream().anyMatch(input -> input.test(new ItemStack(sheet)))),
+            "The first plastic sheet unlocks the Tree Tap");
+
+        var crop = machine.items.inventory("crop");
+        require(!crop.insertItem(0, new ItemStack(Items.DIRT), false).isEmpty()
+                && machine.fluids.fill(new FluidStack(Fluids.WATER, 250), FluidAction.EXECUTE) == 0,
+            "The Polymerizer rejects items and fluids outside its recipes");
+        for (var item : List.of(Items.POTATO, Items.WHEAT, Items.SUGAR_CANE))
+            require(crop.insertItem(0, new ItemStack(item), true).isEmpty(), "Expected an accepted crop: " + item);
+        require(crop.insertItem(0, new ItemStack(Items.POTATO, 2), false).isEmpty()
+                && machine.fluids.fill(new FluidStack(FarmFluids.BIRCH_SAP.source.get(), 500), FluidAction.EXECUTE) == 500,
+            "The input slot and tank accept two batches");
+        var output = machine.screenInventory("output");
+        output.setStackInSlot(0, new ItemStack(sheet, 64));
+        ticks(machine, 101);
+        require(machine.energy.stored() == 100000 && count(machine, "crop", Items.POTATO) == 2
+                && machine.fluids.getFluidInTank(0).getAmount() == 500 && count(machine, "output", sheet) == 64,
+            "A full output prevents work without spending power or ingredients");
+        output.setStackInSlot(0, ItemStack.EMPTY);
+        machine.serverTick(); // Reserve inputs and output space.
+        ticks(machine, 99);
+        require(machine.getProgress() == 99 && count(machine, "output", sheet) == 0
+                && machine.fluids.plan(0).take() == 250 && crop.plan(0).take() == 1,
+            "One crop and 250 mB of sap stay reserved until the last work tick");
+        machine.serverTick();
+        require(count(machine, "output", sheet) == 1 && count(machine, "crop", Items.POTATO) == 1
+                && machine.fluids.getFluidInTank(0).getAmount() == 250 && machine.energy.stored() == 98000,
+            "One sheet costs one crop, 250 mB of birch sap and 2,000 FE");
+        h.succeed();
     }
 
     @GameTest(template = "gym_empty")

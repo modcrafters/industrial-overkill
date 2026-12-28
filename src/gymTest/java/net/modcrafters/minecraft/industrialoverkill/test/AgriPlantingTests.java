@@ -26,7 +26,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainProcessor;
 import net.modcrafters.minecraft.industrialoverkill.agri.AgriBrainScreen;
 import net.modcrafters.minecraft.industrialoverkill.IndustrialOverkill;
-import net.modcrafters.minecraft.industrialoverkill.api.agri.AgriHarvestHandler;
+import zone.moddev.mc.lib.machine.neoforge.HarvestHandler;
 import net.modcrafters.minecraft.industrialoverkill.upgrade.MachineUpgrades;
 import zone.moddev.mc.lib.gui.ElementActions;
 import zone.moddev.mc.lib.gui.runtime.MachineMenu;
@@ -68,11 +68,11 @@ public final class AgriPlantingTests {
     // A test-only compatibility provider, registered exactly as a separate mod would register one.
     @SubscribeEvent
     public static void registerBerryHarvest(RegisterCapabilitiesEvent event) {
-        AgriHarvestHandler picker = (level, base, state) -> state.getValue(BlockStateProperties.BERRIES)
-            ? new AgriHarvestHandler.Harvest(base, state.setValue(BlockStateProperties.BERRIES, false),
+        HarvestHandler picker = (level, base, state) -> state.getValue(BlockStateProperties.BERRIES)
+            ? new HarvestHandler.Harvest(base, state.setValue(BlockStateProperties.BERRIES, false),
                 (world, target, harvested, player) -> List.of(new ItemStack(Items.GLOW_BERRIES)))
             : null;
-        event.registerBlock(AgriHarvestHandler.CAPABILITY, (level, pos, state, entity, context) -> picker, Blocks.CAVE_VINES);
+        event.registerBlock(HarvestHandler.CAPABILITY, (level, pos, state, entity, context) -> picker, Blocks.CAVE_VINES);
     }
 
     @GameTest(template = "gym_empty")

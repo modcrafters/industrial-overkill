@@ -21,12 +21,13 @@
       <slot id="containers/0" role="input" filter-processor="arborist"/>
       <slot id="bottles/0" role="input" filter-processor="arborist"/>
       <slot id="leaf_shears/0" role="input" limit="1" item-tag="c:tools/shear" filter-processor="arborist"/>
-      <slot id="reserved/0" role="input" filter-processor="arborist"/>
+      <slot id="tree_taps/0" role="input" filter-processor="arborist"/>
       <slots id="output" name="Tree Products" count="6" role="output"/>
       <slots id="saplings" name="Saplings" count="3" role="storage" filter-processor="arborist"/>
       <slots id="seed_reserve" name="Reserved Sapling" count="1" limit="4" role="manual" automation="false"/>
       <slots id="upgrades" name="Upgrades" count="9" role="manual" automation="false" item-tag="industrial_overkill:range_receiver_upgrades"/>
       <slots id="wireless" name="Wireless Receiver" count="1" role="manual" limit="1" automation="false" item-tag="industrial_overkill:wireless_receivers"/>
+      <slots id="beak" name="Carried Bucket" count="1" limit="1" role="manual" automation="false"/>
     </items>
     <fluids id="fluids">
       <tank id="sap" name="Sap" capacity="10000" role="output"/>
@@ -34,7 +35,7 @@
   </storage>
   <groups>
     <group id="tools" name="Tools" color="input.primary" storage="items" mode="input"
-           members="axe/0 fruit_shears/0 containers/0 bottles/0 leaf_shears/0 reserved/0"/>
+           members="axe/0 fruit_shears/0 containers/0 bottles/0 leaf_shears/0 tree_taps/0"/>
   </groups>
   <processor id="arborist" class="net.modcrafters.minecraft.industrialoverkill.arborist.ArboristProcessor"/>
   <screen xmlns="https://moddev.zone/mmdlib/screen" xmlns:io="https://moddev.zone/industrial-overkill/screen">
@@ -46,7 +47,7 @@
           <io:hinted-slot id="arborist_bucket" index="2" item="minecraft:bucket" tooltip="arborist.container"/>
           <io:hinted-slot id="arborist_bottles" index="3" item="minecraft:glass_bottle" tooltip="arborist.bottles"/>
           <item-slot id="reserved_0" index="4" tooltip="arborist.reserved"/>
-          <item-slot id="reserved_1" index="5" tooltip="arborist.reserved"/>
+          <io:hinted-slot id="arborist_taps" index="5" item="industrial_overkill:tree_tap" tooltip="arborist.taps"/>
         </inventory>
         <inventory storage="saplings" columns="1" spacing="2">
           <io:hinted-slot id="saplings_0" index="0" item="minecraft:oak_sapling" tooltip="arborist.saplings"/>
@@ -58,6 +59,7 @@
             <cycle-mode value="0" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_0" label="arborist.cutting.0"/>
             <cycle-mode value="1" icon="industrial_overkill:planting_first_found" action="industrial_overkill:arborist_cutting_1" label="arborist.cutting.1"/>
             <cycle-mode value="2" icon="industrial_overkill:arborist_cut" action="industrial_overkill:arborist_cutting_2" label="arborist.cutting.2"/>
+            <cycle-mode value="3" icon="industrial_overkill:arborist_sap" action="industrial_overkill:arborist_cutting_3" label="arborist.cutting.3" tooltip="arborist.sustainable"/>
           </io:arborist-mode>
           <hbox spacing="2">
             <io:arborist-mode id="sap_mode" variable="$processors.arborist.sap" tooltip="arborist.sap">

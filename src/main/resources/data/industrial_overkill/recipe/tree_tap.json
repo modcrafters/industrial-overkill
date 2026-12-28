@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "pattern": ["CC", "SP", " B"],
+  "key": {
+    "C": {"item": "minecraft:copper_ingot"},
+    "S": {"item": "minecraft:stick"},
+    "P": {"item": "industrial_overkill:biodegradable_plastic_sheet"},
+    "B": {"item": "minecraft:bucket"}
+  },
+  "result": {"id": "industrial_overkill:tree_tap"}
+}
