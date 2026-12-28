@@ -1,14 +1,20 @@
 package net.modcrafters.minecraft.industrialoverkill.logistics;
 
+import java.util.List;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.context.UseOnContext;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -22,6 +28,23 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(IndustrialOverkill.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class PipeBlockerTests {
+    @GameTest(template = "gym_empty")
+    public static void blockerCraftsWithCopperNuggetsFromTheModpack(GameTestHelper h) {
+        var level = h.getLevel();
+        h.assertTrue(!BuiltInRegistries.ITEM.containsKey(ResourceLocation.parse("industrial_overkill:copper_nugget")),
+            "Industrial Overkill leaves copper nuggets to the modpack");
+        var nuggets = BuiltInRegistries.ITEM.getTag(TagKey.create(Registries.ITEM,
+            ResourceLocation.parse("c:nuggets/copper"))).orElseThrow();
+        h.assertTrue(nuggets.size() > 0, "The runtime needs a copper nugget provider");
+        for (var nugget : nuggets) {
+            var input = CraftingInput.of(2, 1, List.of(new ItemStack(nugget.value()), new ItemStack(Items.IRON_NUGGET)));
+            var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level).orElseThrow();
+            h.assertTrue(recipe.value().assemble(input, level.registryAccess()).is(LogisticsPipeBlock.BLOCKER.get()),
+                "A copper nugget and an iron nugget craft a Pipe Blocker");
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "gym_empty")
     public static void blockerSurvivesNeighborChangesAndCanBeRecovered(GameTestHelper h) {
         var level = h.getLevel();

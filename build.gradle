@@ -23,12 +23,25 @@ if (mmdlibVersion.isBlank()) {
     throw new GradleException('Set mmdlibLocalVersion beside mmdlibLocalRepo in ~/.gradle/gradle.properties.')
 }
 
+// A local MMDLib checkout can also supply Base Metals, but does not require one.
+def localBaseMetalsVersion = providers.gradleProperty('basemetalsLocalVersion').get()
+def useLocalBaseMetals = useLocalMaven && new File(file(localMavenRepo.get()),
+        "zone/moddev/mc/basemetals/BaseMetals/${localBaseMetalsVersion}/BaseMetals-${localBaseMetalsVersion}.pom").isFile()
+def baseMetalsVersion = useLocalBaseMetals ? localBaseMetalsVersion : basemetals_version
+
 repositories {
     mavenCentral()
     maven { url = 'https://maven.blamejared.com' }
     maven {
         url = 'https://api.modrinth.com/maven'
         content { includeModule 'maven.modrinth', 'jade' }
+    }
+    maven {
+        url = uri(providers.gradleProperty('mmdlibMavenUrl').get())
+        content {
+            includeModule 'zone.moddev.mc.basemetals', 'BaseMetals'
+            includeModule 'zone.moddev.mc.orespawn', 'OreSpawn'
+        }
     }
     // Resolve MMDLib exclusively from the selected repository: never silently fall back.
     exclusiveContent {
@@ -39,7 +52,10 @@ repositories {
                         : uri(providers.gradleProperty('mmdlibMavenUrl').get())
             }
         }
-        filter { includeModule('zone.moddev.mc.lib', 'mmdlib') }
+        filter {
+            includeModule('zone.moddev.mc.lib', 'mmdlib')
+            if (useLocalBaseMetals) includeModule('zone.moddev.mc.basemetals', 'BaseMetals')
+        }
     }
 }
 
@@ -52,6 +68,12 @@ configurations {
 
 dependencies {
     jadeDev "maven.modrinth:jade:${jade_version}"
+    // Supply c:nuggets/copper in development and GameTests. Keep OreSpawn transitive.
+    runtimeOnly("zone.moddev.mc.basemetals:BaseMetals:${baseMetalsVersion}") {
+        changing = useLocalBaseMetals
+        exclude group: 'net.neoforged', module: 'neoforge'
+        exclude group: 'zone.moddev.mc.lib', module: 'mmdlib'
+    }
     compileOnly "mezz.jei:jei-1.21.1-common-api:${jei_version}"
     compileOnly "mezz.jei:jei-1.21.1-neoforge-api:${jei_version}"
     if (!providers.gradleProperty('withoutJei').isPresent()) {

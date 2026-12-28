@@ -28,7 +28,7 @@ public final class CreativeTabTests {
                 item("industrial_overkill:arborist_rig"), item("industrial_overkill:ash"),
                 item("industrial_overkill:baa_rber_shop"), item("industrial_overkill:basic_energy_pipe"),
                 item("industrial_overkill:biodegradable_plastic_sheet"), item("industrial_overkill:birch_sap_bucket"),
-                item("industrial_overkill:copper_nugget"), item("industrial_overkill:critter_courier"),
+                item("industrial_overkill:critter_courier"),
                 item("industrial_overkill:fertilizer"), item("industrial_overkill:fertilizer_maker"),
                 item("industrial_overkill:filter_cake"), item("industrial_overkill:filtered_fertilizer"),
                 item("industrial_overkill:filtered_sewage_bucket"), item("industrial_overkill:honest_sewer"),

@@ -8,6 +8,11 @@ and the **Omnivorous Generator**.
 
 This is a development version. MMDLib is a required, separate mod; JEI is optional.
 
+To craft a **Pipe Blocker**, combine one copper nugget with one iron nugget.
+Modpacks must supply the copper nugget through the `c:nuggets/copper` item tag.
+Development runs use Base Metals and its OreSpawn dependency. Modpacks can
+choose any compatible provider.
+
 The XML machines use MMDLib's inherited machine features, stored processors,
 XML actions, conditional shapes, recipe chains, and resource reservation
 restoration. The published MMDLib dependency is pinned in `gradle.properties`.
@@ -377,10 +382,12 @@ slot, an axe in the top-left slot, and matching saplings in the sapling
 column. Supply FE and leave room for sap and timber.
 
 The woodpecker installs one tap per tree and collects even if you previously
-turned sap collection off. Once the tree is dry, it finishes collecting and
-recovers the empty taps for reuse. Spare taps go to Tree Products if the
-tool slot is full. The rig waits for an axe and enough matching saplings
-before cutting, including four saplings for a 2×2 trunk. It saves the exact
+turned sap collection off. On a dry tree, the woodpecker collects the last
+sap and recovers the tap in one peck, even without an axe. Spare taps go to
+Tree Products if the tool slot is full. Once the last tap is off, the bird
+cuts and replants the tree before flying the sap home. If the rig lacks an
+axe or enough matching saplings (four for a 2×2 trunk), the bird brings the
+sap home and leaves the tree standing for a later pass. The rig saves the exact
 base logs with the harvest, even across a pause or world reload. Each
 sapling replaces a base log that this rig cuts. Empty grass and stumps
 removed by someone else stay empty. The rig taps the next tree once it grows.
@@ -1368,12 +1375,18 @@ mmdlibLocalRepo=/absolute/path/to/local/maven
 mmdlibLocalVersion=2.0.0.121012-development
 ```
 
-Both projects read these settings. In the MMDLib checkout, publish your current
-working tree, including uncommitted edits:
+All three projects read these settings. To publish the current working tree,
+including uncommitted edits, run this in the MMDLib checkout:
 
 ```powershell
 .\gradlew.bat publishAllPublicationsToLocalRepository
 ```
+
+Run the same command in the Base Metals checkout to build it against that
+exact local MMDLib version. Industrial Overkill prefers `basemetalsLocalVersion`
+from the shared repository when present. Otherwise it uses the published
+`basemetals_version`, which requires MMDLib 2.0.2 or newer. Use
+`-PmmdlibUseLocal=false` to select both published versions.
 
 Animal Gym uses MMDLib's **multiblock implementation**. Rock Stew Factory uses
 `rock_stew_factory_casing.json` for the casing and declares its powered overlays

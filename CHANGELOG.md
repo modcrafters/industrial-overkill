@@ -2,7 +2,9 @@
 
 ## [Unreleased]
 
-For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.1.0.121012+Neo`. JEI is optional.
+For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires Java 21 and MMDLib `2.1.1.121012+Neo`. JEI is optional.
+
+Industrial Overkill no longer supplies copper nuggets or their ingot conversion recipes. Modpacks need a source of `c:nuggets/copper` for Pipe Blockers. Base Metals is one option. Convert any existing Industrial Overkill copper nuggets to ingots before updating.
 
 ### New since v0.0.1-alpha
 
@@ -10,7 +12,7 @@ For Minecraft 1.21.1 on NeoForge 21.1.265 or later in the 21.1 series. Requires 
 
 - **Tree Tap.** Collect sap from bare birch to make the first plastic sheet, then craft a tap for any of eight Overworld tree species. Attach it to the first or second log above soil. Each tap holds one bucket. Jade shows the tap's buffer, production rate in mB/t, and remaining sap in the tree. The woodpecker carries an empty bucket out and brings Tree Sap back to the rig. Birch Sap is now called Tree Sap and keeps its original fluid ID.
 
-- **Sustainable Exploitation™.** Each tree has a finite sap supply shared by all taps and bare birch collection. Right-click a tap to see both amounts. The new Arborist Rig mode installs taps, collects the last partial bucket, recovers taps for reuse, and cuts and replants dry trees when it has an axe and enough matching saplings. Datapacks can tune each species' lifetime yield in `tree_sap_capacity`.
+- **Sustainable Exploitation™.** Each tree has a finite sap supply shared by all taps and bare birch collection. Right-click a tap to see both amounts. The new Arborist Rig mode installs taps. When a tree runs dry, the woodpecker collects the last sap and recovers the tap in one peck. With an axe and enough matching saplings, it cuts and replants the tree on the same visit. Datapacks can tune each species' lifetime yield in `tree_sap_capacity`.
 
 - **Drying trees.** Bark fades and leaves turn yellow at half supply. At a quarter, the bark cracks and dry leaves begin to fall. A depleted tree has grey bark, brown leaves, and a red warning light on each tap.
 

@@ -109,7 +109,6 @@ public final class LogisticsPipeBlock extends Block implements EntityBlock {
             Properties.of().strength(0.8F).sound(SoundType.COPPER).noOcclusion()));
         items.registerSimpleBlockItem(pipe);
         BASIC_ENERGY = items.registerItem("basic_energy_pipe", properties -> new EnergyPipeItem(pipe.get(), properties));
-        items.registerSimpleItem("copper_nugget");
         BLOCKER = items.registerItem("pipe_blocker", PipeBlockerItem::new);
         // Keep pre-migration stacks and their configured channels readable.
         for (String resource : List.of("item", "fluid")) {
